@@ -1,0 +1,19 @@
+# Local development config (supabase start). Production auth settings live in the Supabase dashboard — see the root README.
+project_id = "arclume-freight"
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/accept-invite", "http://localhost:5173/reset-password"]
+# Accounts are invitation-only: nobody can self-register. (Set the same in Dashboard -> Authentication -> Providers -> Email.)
+enable_signup = false
+minimum_password_length = 10
+
+[auth.email]
+enable_confirmations = true
+
+[functions.invite-user]
+verify_jwt = true
+[functions.render-document-pdf]
+verify_jwt = true
+[functions.route-plan]
+verify_jwt = true

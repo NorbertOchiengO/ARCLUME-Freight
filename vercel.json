@@ -1,0 +1,6 @@
+{
+  "rewrites": [{ "source": "/((?!assets/|sw\\.js|manifest\\.webmanifest|favicon\\.svg|icon-).*)", "destination": "/index.html" }],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] }
+  ]
+}

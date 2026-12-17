@@ -1,0 +1,22 @@
+import { from, rpc, unwrap, clean } from '../supabase/helpers.js'
+
+export const listShifts = () => unwrap(from('shifts').select('*').order('start_time'))
+export const saveShift = (v) => {
+  const rec = clean({ name: v.name, start_time: v.start_time, end_time: v.end_time, grace_minutes: Number(v.grace_minutes ?? 10), is_active: v.is_active ?? true })
+  return v.id ? unwrap(from('shifts').update(rec).eq('id', v.id).select().single()) : unwrap(from('shifts').insert(rec).select().single())
+}
+export const listSchedule = (fromDate, toDate) => unwrap(from('shift_schedules').select('*, shifts(name, start_time, end_time), drivers(driver_code, profiles(full_name))').gte('work_date', fromDate).lte('work_date', toDate).order('work_date'))
+export const scheduleDriver = (driverId, shiftId, workDate) => unwrap(from('shift_schedules').upsert({ driver_id: driverId, shift_id: shiftId, work_date: workDate }, { onConflict: 'driver_id,work_date' }).select().single())
+export const unscheduleDriver = (id) => unwrap(from('shift_schedules').delete().eq('id', id))
+export const listAttendance = (fromDate, toDate, driverId) => {
+  let q = from('attendance').select('*, drivers(driver_code, profiles(full_name))').gte('work_date', fromDate).lte('work_date', toDate).order('work_date', { ascending: false }).limit(2000)
+  if (driverId) q = q.eq('driver_id', driverId)
+  return unwrap(q)
+}
+export const attendanceCorrections = (attendanceId) => unwrap(from('attendance_corrections').select('*, profiles:corrected_by(full_name)').eq('attendance_id', attendanceId).order('created_at', { ascending: false }))
+export const adminRecordAttendance = (a) => rpc('admin_record_attendance', { p_driver: a.driverId, p_date: a.date, p_status: a.status, p_clock_in: a.clockIn || null, p_clock_out: a.clockOut || null, p_reason: a.reason, p_overtime_minutes: a.overtime ?? null })
+export const clockIn = (lat, lng) => rpc('clock_in', { p_lat: lat ?? null, p_lng: lng ?? null })
+export const clockOut = () => rpc('clock_out')
+export const myAttendance = (limit = 31) => unwrap(from('attendance').select('*').order('work_date', { ascending: false }).limit(limit))
+export const mySchedule = (fromDate, toDate) => unwrap(from('shift_schedules').select('*, shifts(name, start_time, end_time)').gte('work_date', fromDate).lte('work_date', toDate).order('work_date'))
+export const markMissedShifts = () => rpc('mark_missed_shifts')
