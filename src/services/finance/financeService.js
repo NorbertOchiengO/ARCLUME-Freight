@@ -13,7 +13,7 @@ export const getInvoice = async (id) => {
   const inv = await unwrap(from('invoices').select('*, customers(*), shipments(reference, id, origin_name, destination_name)').eq('id', id).single())
   const [items, payments, doc] = await Promise.all([
     unwrap(from('invoice_items').select('*').eq('invoice_id', id).order('sort_order')),
-    unwrap(from('payments').select('*, profiles:recorded_by(full_name)').eq('invoice_id', id).order('paid_on')),
+    unwrap(from('payments').select('*, profiles!recorded_by(full_name)').eq('invoice_id', id).order('paid_on')),
     unwrap(from('documents').select('id').eq('invoice_id', id).neq('status', 'void').maybeSingle()),
   ])
   return { ...inv, items, payments, document_id: doc?.id || null }
@@ -41,7 +41,7 @@ export const recordPayment = (p) => rpc('record_payment', { p_invoice: p.invoice
 
 // expenses
 export const listExpenses = ({ status, vehicleId, driverId, from: f, to } = {}) => {
-  let q = from('expenses').select('*, vehicles(registration_number), drivers(driver_code, profiles(full_name)), shipments(reference)').order('expense_date', { ascending: false }).limit(500)
+  let q = from('expenses').select('*, vehicles(registration_number), drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), shipments(reference)').order('expense_date', { ascending: false }).limit(500)
   if (status) q = q.eq('status', status)
   if (vehicleId) q = q.eq('vehicle_id', vehicleId)
   if (driverId) q = q.eq('driver_id', driverId)

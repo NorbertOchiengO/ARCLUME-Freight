@@ -20,7 +20,7 @@ export const unassignedShipments = () =>
   unwrap(from('shipment_directory').select('*').in('status', ['pending']).is('assignment_id', null).order('est_departure', { nullsFirst: false }))
 export const getShipment = (id) => unwrap(from('shipment_directory').select('*').eq('id', id).single())
 export const getShipmentSecrets = (id) => unwrap(from('shipment_secrets').select('*').eq('shipment_id', id).maybeSingle())
-export const shipmentHistory = (id) => unwrap(from('shipment_status_history').select('*, profiles:changed_by(full_name)').eq('shipment_id', id).order('created_at'))
+export const shipmentHistory = (id) => unwrap(from('shipment_status_history').select('*, profiles!changed_by(full_name)').eq('shipment_id', id).order('created_at'))
 export const shipmentCargo = (id) => unwrap(from('cargo_items').select('*').eq('shipment_id', id).order('created_at'))
 export const shipmentContainers = (id) => unwrap(from('containers').select('*').eq('shipment_id', id).order('container_no'))
 export const shipmentStops = (id) => unwrap(from('shipment_stops').select('*').eq('shipment_id', id).order('sequence'))

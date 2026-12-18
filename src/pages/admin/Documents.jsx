@@ -10,7 +10,7 @@ import { listShipments } from '../../services/shipments/shipmentsService.js'
 import { listAssignments } from '../../services/dispatch/dispatchService.js'
 import { fmtDateTime } from '../../lib/format.js'
 import { DOC_STATUS, DOC_TYPES } from '../../lib/status.js'
-import { Alert, Badge, Btn, ConfirmDialog, DataTable, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, Tabs, Timeline } from '../../components/app/index.js'
+import { ErrorState, Alert, Badge, Btn, ConfirmDialog, DataTable, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, Tabs, Timeline } from '../../components/app/index.js'
 
 const PAGE = 25
 const STAFF_CREATABLE = ['delivery_note', 'cargo_manifest', 'quotation']
@@ -38,7 +38,7 @@ function Detail({ id, onClose, onChanged }) {
   const doc = d.data
   const reload = () => { d.reload(); versions.reload(); sigs.reload(); onChanged() }
   async function pdf(v) { const url = await run(() => documentPdfUrl(id, v)); if (url) window.open(url, '_blank', 'noopener'); versions.reload() }
-  if (!doc) return <Drawer open onClose={onClose} title="Loading…"><p className="text-sm text-slate">Loading…</p></Drawer>
+  if (!doc) return <Drawer open onClose={onClose} title={d.error ? 'Could not load' : 'Loading…'}>{d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : <p className="text-sm text-slate">Loading…</p>}</Drawer>
   const reviewable = ['signed', 'submitted'].includes(doc.status)
   return (
     <Drawer open onClose={onClose} title={doc.reference} subtitle={`${DOC_TYPES[doc.doc_type]} · v${doc.current_version}`} width="max-w-2xl">

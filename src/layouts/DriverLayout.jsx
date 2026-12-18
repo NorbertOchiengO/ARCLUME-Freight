@@ -43,7 +43,7 @@ export default function DriverLayout() {
     <div className="min-h-screen bg-warm pb-24">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-orange focus:px-3 focus:py-2 focus:font-semibold focus:text-navy">Skip to content</a>
       <header className="sticky top-0 z-20 flex items-center justify-between bg-navy px-4 py-3 text-white">
-        <div className="leading-tight"><p className="text-xs text-white/60">ARCLUME Driver</p><p className="font-bold">{profile?.full_name}</p></div>
+        <div className="flex items-center gap-3"><img src="/logo.png" alt="ARCLUME Freight" className="h-9 w-auto rounded bg-white px-1.5 py-0.5" /><div className="leading-tight"><p className="text-xs text-white/60">Driver</p><p className="font-bold">{profile?.full_name}</p></div></div>
         <Link to="/driver/notifications" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} className="relative rounded-sm p-2 hover:bg-white/10"><Bell size={22} />
           {unread > 0 && <span className="absolute right-0.5 top-0.5 grid min-w-[1.1rem] place-items-center rounded-full bg-orange px-1 text-[0.625rem] font-bold text-navy">{unread}</span>}</Link>
       </header>

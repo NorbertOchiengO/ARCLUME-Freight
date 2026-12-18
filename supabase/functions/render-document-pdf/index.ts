@@ -5,6 +5,7 @@
 import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from 'npm:pdf-lib@1.17.1'
 import { adminClient, HttpError, requireCaller, userClient } from '../_shared/auth.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
+import { renderInvoice } from '../_shared/invoice-pdf.ts'
 
 const NAVY = rgb(0.078, 0.149, 0.239); const ORANGE = rgb(0.949, 0.549, 0.157); const GREY = rgb(0.4, 0.45, 0.52)
 const M = 48; const W = 595.28; const H = 841.89
@@ -75,7 +76,21 @@ Deno.serve(async (req) => {
     const { data: company } = await admin.from('system_settings').select('value').eq('key', 'company').maybeSingle()
     const co = (company?.value ?? {}) as Record<string, string>
 
+    async function finish(doc: PDFDocument) {
+      const bytes = await doc.save()
+      const path = `${d.id}/v${v.version_no}.pdf`
+      const { error: upErr } = await admin.storage.from('documents').upload(path, bytes, { contentType: 'application/pdf', upsert: false })
+      if (upErr && !/exists|duplicate/i.test(upErr.message)) throw new HttpError(500, 'Could not store the PDF')
+      // The database permits only the first attach of pdf_path to an immutable version.
+      await admin.from('document_versions').update({ pdf_path: path, pdf_generated_at: new Date().toISOString() }).eq('id', v.id).is('pdf_path', null)
+      void caller
+      return json(req, { url: await sign(path) })
+    }
     const pdf = await PDFDocument.create()
+    if (d.doc_type === 'invoice' && (v.content as { kind?: string })?.kind === 'invoice') {
+      await renderInvoice(pdf, v.content, { reference: d.reference, version: v.version_no, hash: String(v.content_hash) })
+      return await finish(pdf)
+    }
     const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
     const w = new Writer(pdf, font, bold, `${d.reference} · version ${v.version_no} · content hash ${String(v.content_hash).slice(0, 16)}… · generated ${new Date().toISOString()}`)
 
@@ -103,14 +118,7 @@ Deno.serve(async (req) => {
     }
     if (forVersion.some((s) => s.content_hash !== v.content_hash)) w.text('WARNING: a signature does not match this version’s content hash.', { size: 9, bold: true, color: rgb(0.7, 0.1, 0.1) })
 
-    const bytes = await pdf.save()
-    const path = `${d.id}/v${v.version_no}.pdf`
-    const { error: upErr } = await admin.storage.from('documents').upload(path, bytes, { contentType: 'application/pdf', upsert: false })
-    if (upErr && !/exists|duplicate/i.test(upErr.message)) throw new HttpError(500, 'Could not store the PDF')
-    // The database permits only the first attach of pdf_path to an immutable version.
-    await admin.from('document_versions').update({ pdf_path: path, pdf_generated_at: new Date().toISOString() }).eq('id', v.id).is('pdf_path', null)
-    void caller
-    return json(req, { url: await sign(path) })
+    return await finish(pdf)
   } catch (e) {
     if (e instanceof HttpError) return json(req, { error: e.message }, e.status)
     console.error(e)

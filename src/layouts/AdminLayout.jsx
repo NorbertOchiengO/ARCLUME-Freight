@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
+import Wordmark from '../components/ui/Wordmark.jsx'
 import { Bell, BarChart3, Boxes, CalendarCheck, ClipboardList, FileText, Gauge, LogOut, Map, Menu, Receipt, Route, Settings, ShieldAlert, Truck, Users, UserRound, Wallet, X, Send } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useNotifications } from '../contexts/NotificationsContext.jsx'
@@ -88,7 +89,7 @@ export default function AdminLayout() {
     <div className="min-h-screen bg-warm lg:pl-64">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-orange focus:px-3 focus:py-2 focus:font-semibold focus:text-navy">Skip to content</a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-navy lg:flex">
-        <Link to="/admin" className="flex items-center gap-2.5 px-6 py-5 text-lg font-extrabold tracking-tight text-white"><span className="grid h-8 w-8 place-items-center rounded-sm bg-orange text-navy"><Truck size={18} /></span>ARCLUME<span className="font-medium text-white/60">Ops</span></Link>
+        <Link to="/admin" aria-label="ARCLUME Freight operations" className="flex items-center gap-2 px-5 py-5"><Wordmark tone="dark" height={34} /><span className="text-sm font-semibold text-white/60">Ops</span></Link>
         {sidebar}
         <Link to="/" className="border-t border-white/10 px-6 py-3 text-xs text-white/60 hover:text-white">← Public website</Link>
       </aside>

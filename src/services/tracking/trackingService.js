@@ -4,8 +4,8 @@ import { requireSupabase } from '../supabase/client.js'
 export const liveFleet = () => unwrap(from('live_fleet').select('*'))
 export const tripTrack = (tripId, limit = 2000) => unwrap(from('gps_locations').select('lat, lng, recorded_at, accuracy_m, speed_mps').eq('trip_id', tripId).order('recorded_at').limit(limit))
 export const tripEvents = (tripId) => unwrap(from('trip_events').select('*').eq('trip_id', tripId).order('occurred_at'))
-export const getTrip = (id) => unwrap(from('trips').select('*, assignments(reference, scheduled_start, scheduled_end, route_id), vehicles(registration_number), drivers(driver_code, profiles(full_name))').eq('id', id).single())
-export const recentTrips = (limit = 30) => unwrap(from('trips').select('*, assignments(reference), vehicles(registration_number), drivers(driver_code, profiles(full_name))').order('created_at', { ascending: false }).limit(limit))
+export const getTrip = (id) => unwrap(from('trips').select('*, assignments(reference, scheduled_start, scheduled_end, route_id), vehicles(registration_number), drivers(driver_code, profiles!drivers_profile_id_fkey(full_name))').eq('id', id).single())
+export const recentTrips = (limit = 30) => unwrap(from('trips').select('*, assignments(reference), vehicles(registration_number), drivers(driver_code, profiles!drivers_profile_id_fkey(full_name))').order('created_at', { ascending: false }).limit(limit))
 export const correctTripEvent = (eventId, note, reason, changes) => rpc('correct_trip_event', { p_event: eventId, p_note: note, p_reason: reason, p_changes: changes || {} })
 
 /** Realtime: new GPS points + trip status changes. Returns an unsubscribe function. RLS applies to Realtime, so only staff receive rows. */

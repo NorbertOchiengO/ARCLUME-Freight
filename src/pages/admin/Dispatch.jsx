@@ -11,7 +11,7 @@ import { unassignedShipments } from '../../services/shipments/shipmentsService.j
 import { listRoutes } from '../../services/routes/routesService.js'
 import { fmtDateTime, fmtKg, fromLocalInput, toLocalInput } from '../../lib/format.js'
 import { ASSIGNMENT_STATUS, DOC_STATUS, SHIPMENT_STATUS } from '../../lib/status.js'
-import { Alert, Badge, Btn, Card, Checkbox, ConfirmDialog, DataTable, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, StatusBadge, Tabs } from '../../components/app/index.js'
+import { ErrorState, Alert, Badge, Btn, Card, Checkbox, ConfirmDialog, DataTable, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, StatusBadge, Tabs } from '../../components/app/index.js'
 
 const GROUPS = { upcoming: ['planned', 'confirmed'], active: ['active'], past: ['completed', 'cancelled'] }
 const CHECKLIST = [['cargo_loaded', 'Cargo loaded'], ['seals_verified', 'Seals verified'], ['vehicle_inspected', 'Vehicle inspected'], ['paperwork_attached', 'Paperwork attached']]
@@ -102,7 +102,7 @@ function RunDrawer({ id, onClose, onChanged }) {
   const [edit, setEdit] = useState(false)
   const [cancel, setCancel] = useState(false)
   const [reject, setReject] = useState(false)
-  if (!a.data) return <Drawer open onClose={onClose} title="Loading…"><p className="text-sm text-slate">Loading…</p></Drawer>
+  if (!a.data) return <Drawer open onClose={onClose} title={a.error ? 'Could not load' : 'Loading…'}>{a.error ? <ErrorState error={a.error} onRetry={a.reload} /> : <p className="text-sm text-slate">Loading…</p>}</Drawer>
   const r = a.data
   const n = note.data
   const doc = n?.documents

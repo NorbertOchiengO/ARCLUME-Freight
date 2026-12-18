@@ -9,7 +9,7 @@ import { allCustomers } from '../../services/customers/customersService.js'
 import { listShipments } from '../../services/shipments/shipmentsService.js'
 import { fmtDate, fmtMoney, titleCase, todayISO } from '../../lib/format.js'
 import { INVOICE_STATUS } from '../../lib/status.js'
-import { Alert, Badge, Btn, Card, Checkbox, Chips, ConfirmDialog, DataTable, Dl, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, StatusBadge, Tabs } from '../../components/app/index.js'
+import { Alert, Badge, Btn, Card, Checkbox, Chips, ConfirmDialog, DataTable, Dl, Drawer, EmptyState, ErrorState, Field, FormGrid, Modal, PageHeader, StatusBadge, Tabs } from '../../components/app/index.js'
 
 const PAGE = 25
 const METHODS = ['bank_transfer', 'cash', 'card', 'mobile_money', 'cheque', 'other']
@@ -78,7 +78,7 @@ function InvoiceDrawer({ id, onClose, onChanged, canManage, canApprove }) {
   const { busy, run } = useAction()
   const [dlg, setDlg] = useState(null)
   const inv = q.data
-  if (!inv) return <Drawer open onClose={onClose} title="Loading…"><p className="text-sm text-slate">Loading…</p></Drawer>
+  if (!inv) return <Drawer open onClose={onClose} title={q.error ? 'Could not load invoice' : 'Loading…'}>{q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <p className="text-sm text-slate">Loading…</p>}</Drawer>
   const reload = () => { q.reload(); onChanged() }
   const act = (fn, msg) => async () => { if (await run(fn, { success: msg })) reload() }
   const pdf = async () => { const url = await run(() => documentPdfUrl(inv.document_id)); if (url) window.open(url, '_blank', 'noopener') }
