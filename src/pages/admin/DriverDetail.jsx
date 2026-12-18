@@ -77,7 +77,7 @@ export default function DriverDetail() {
         eyebrow={dr.driver_code} title={dr.full_name || 'Driver'}
         subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={dr.employment_status} map={EMPLOYMENT_STATUS} />{dr.is_active === false ? <Badge tone="red">Account deactivated</Badge> : dr.activated_at ? <Badge tone="green">Account active</Badge> : <Badge tone="amber">Invitation pending</Badge>}</span>}
         actions={manage && <>
-          {!dr.activated_at && dr.email && <Btn onClick={() => run(() => resendInvite(dr.email), { success: 'Invitation re-sent' })} loading={busy}>Resend invite</Btn>}
+          {!dr.activated_at && dr.email && <Btn onClick={() => run(() => resendInvite(dr.email), { success: 'Temporary password reset to Password123! — they must change it at next sign-in' })} loading={busy}>Resend invite</Btn>}
           <Btn icon={Pencil} onClick={() => setEdit(true)}>Edit</Btn>
           <Btn variant={dr.is_active === false ? 'primary' : 'danger-outline'} icon={Power} onClick={() => setToggle(true)}>{dr.is_active === false ? 'Reactivate account' : 'Deactivate account'}</Btn>
         </>} />

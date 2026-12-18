@@ -38,7 +38,7 @@ function InviteModal({ onClose, onDone }) {
   const ok = /^\S+@\S+\.\S+$/.test(f.email) && f.full_name.trim().length >= 2
   return (
     <Modal open onClose={onClose} size="sm" title="Invite staff member" footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" type="submit" form="inv-staff" loading={busy} disabled={!ok}>Send invitation</Btn></>}>
-      <form id="inv-staff" className="space-y-4" onSubmit={async (e) => { e.preventDefault(); if (await run(() => inviteUser(f), { success: `Invitation sent to ${f.email}` })) { onDone(); onClose() } }}>
+      <form id="inv-staff" className="space-y-4" onSubmit={async (e) => { e.preventDefault(); if (await run(() => inviteUser(f), { success: (r) => `Account created for ${f.email}. Temporary password: ${r?.temporary_password || 'Password123!'} (they must change it at first sign-in)` })) { onDone(); onClose() } }}>
         <Field label="Full name" required value={f.full_name} onChange={set('full_name')} /><Field label="Email" type="email" required value={f.email} onChange={set('email')} />
         <Field as="select" label="Role" value={f.role} onChange={set('role')} options={STAFF.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} hint="Drivers are invited from the Drivers page." />
       </form>
@@ -59,7 +59,7 @@ function Users() {
           { key: 'role', header: 'Role', render: (r) => (r.id === profile.id || r.role === 'driver' ? ROLE_LABELS[r.role] : <select aria-label={`Role for ${r.full_name}`} value={r.role} onChange={async (e) => { if (await run(() => setRole(r.id, e.target.value), { success: 'Role updated' })) reload() }} className="rounded-sm border border-slate-300 bg-white px-2 py-1 text-sm">{STAFF.map((x) => <option key={x} value={x}>{ROLE_LABELS[x]}</option>)}</select>) },
           { key: 'state', header: 'Account', render: (r) => (!r.activated_at ? <Badge tone="amber">Invited</Badge> : r.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="slate">Deactivated</Badge>) },
           { key: 'last', header: 'Last seen', hideOnMobile: true, render: (r) => fmtDateTime(r.last_seen_at) },
-          { key: 'a', header: '', render: (r) => r.id !== profile.id && <span className="flex gap-1">{!r.activated_at && <Btn size="sm" onClick={() => run(() => resendInvite(r.email), { success: 'Invitation resent' })}>Resend</Btn>}
+          { key: 'a', header: '', render: (r) => r.id !== profile.id && <span className="flex gap-1">{!r.activated_at && <Btn size="sm" onClick={() => run(() => resendInvite(r.email), { success: 'Temporary password reset to Password123!' })}>Resend</Btn>}
             <Btn size="sm" variant={r.is_active ? 'danger-outline' : 'outline'} onClick={async () => { if (await run(() => setActive(r.id, !r.is_active), { success: r.is_active ? 'Account deactivated' : 'Account reactivated' })) reload() }}>{r.is_active ? 'Deactivate' : 'Reactivate'}</Btn></span> }]} />
       {invite && <InviteModal onClose={() => setInvite(false)} onDone={reload} />}
     </>

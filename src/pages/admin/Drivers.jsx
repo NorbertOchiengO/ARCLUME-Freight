@@ -36,7 +36,7 @@ function InviteModal({ open, onClose, onDone }) {
   }
   async function submit() {
     if (!validate()) return
-    const res = await run(() => createAndInviteDriver(v), { success: `Invitation sent to ${v.email}` })
+    const res = await run(() => createAndInviteDriver(v), { success: (r) => `Driver account created for ${v.email}. Temporary password: ${r?.temporary_password || 'Password123!'} (must be changed at first sign-in)` })
     if (res) { setV(EMPTY); onDone(); onClose() }
   }
   return (

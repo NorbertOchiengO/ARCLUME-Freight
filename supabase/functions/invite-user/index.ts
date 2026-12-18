@@ -5,6 +5,8 @@
 import { adminClient, HttpError, requireCaller } from '../_shared/auth.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
 
+// New accounts start with this temporary password and must choose their own at first sign-in (user_metadata.must_change_password).
+const DEFAULT_PASSWORD = Deno.env.get('DEFAULT_INVITE_PASSWORD') ?? 'Password123!'
 const STAFF = ['super_admin', 'operations_manager', 'dispatcher', 'finance_officer']
 const DRIVER_FIELDS = ['address', 'emergency_contact_name', 'emergency_contact_phone', 'years_experience', 'licence_number', 'licence_category', 'licence_expiry', 'qualifications', 'date_joined']
 
@@ -17,7 +19,6 @@ Deno.serve(async (req) => {
     const email = String(body.email ?? '').trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Enter a valid email address')
     const admin = adminClient()
-    const redirectTo = `${Deno.env.get('SITE_URL') ?? ''}/accept-invite`
 
     // ---- resend ---------------------------------------------------------------------------------------------------------
     if (body.resend) {
@@ -25,10 +26,12 @@ Deno.serve(async (req) => {
       const { data: inv } = await admin.from('staff_invitations').select('role').ilike('email', email).is('accepted_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (!inv) throw new HttpError(404, 'No pending invitation for that email')
       if (caller.role !== 'super_admin' && inv.role !== 'driver') throw new HttpError(403, 'Only a Super Admin can resend staff invitations')
-      // The auth user already exists (created on first invite): send a fresh link via password recovery.
-      const { error } = await admin.auth.resetPasswordForEmail(email, { redirectTo })
+      // The auth user already exists (created on first invite): reset it to the temporary password again.
+      const { data: prof } = await admin.from('profiles').select('id').ilike('email', email).maybeSingle()
+      if (!prof) throw new HttpError(404, 'Account not found')
+      const { error } = await admin.auth.admin.updateUserById(prof.id, { password: DEFAULT_PASSWORD, user_metadata: { must_change_password: true } })
       if (error) throw new HttpError(400, error.message)
-      return json(req, { ok: true, resent: true })
+      return json(req, { ok: true, resent: true, temporary_password: DEFAULT_PASSWORD })
     }
 
     // ---- new invitation ----------------------------------------------------------------------------------------------------
@@ -56,14 +59,14 @@ Deno.serve(async (req) => {
     const { error: invErr } = await admin.from('staff_invitations').insert({ email, full_name: fullName, role, driver_id: driverId, invited_by: caller.id })
     if (invErr) { if (driverId) await admin.from('drivers').delete().eq('id', driverId); throw new HttpError(400, invErr.message) }
 
-    // user_metadata carries only a display name; privileges come exclusively from staff_invitations.
-    const { error: authErr } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo, data: { full_name: fullName } })
+    // user_metadata carries a display name and the first-login flag; privileges come exclusively from staff_invitations.
+    const { error: authErr } = await admin.auth.admin.createUser({ email, password: DEFAULT_PASSWORD, email_confirm: true, user_metadata: { full_name: fullName, must_change_password: true } })
     if (authErr) {
       await admin.from('staff_invitations').delete().ilike('email', email).is('accepted_at', null)
       if (driverId) await admin.from('drivers').delete().eq('id', driverId)
       throw new HttpError(400, authErr.message)
     }
-    return json(req, { ok: true, driver_id: driverId })
+    return json(req, { ok: true, driver_id: driverId, temporary_password: DEFAULT_PASSWORD })
   } catch (e) {
     if (e instanceof HttpError) return json(req, { error: e.message }, e.status)
     console.error(e)

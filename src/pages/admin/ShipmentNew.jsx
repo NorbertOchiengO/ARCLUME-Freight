@@ -8,7 +8,7 @@ import { createShipment, saveCargo, saveContainer } from '../../services/shipmen
 import { toLocalInput, fromLocalInput } from '../../lib/format.js'
 import { Alert, Btn, Card, CardHeader, Checkbox, Field, FormGrid, PageHeader } from '../../components/app/index.js'
 
-const blankItem = { description: '', category: '', quantity: 1, package_type: 'pallet', weight_kg: '', hazardous: false, handling_instructions: '' }
+const blankItem = { description: '', category: 'general', quantity: 1, package_type: 'pallet', weight_kg: '', hazardous: false, handling_instructions: '' }
 const blankCont = { container_no: '', container_type: '20GP', seal_no: '' }
 const ISO6346 = /^[A-Z]{4}\d{7}$/
 

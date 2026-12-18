@@ -51,6 +51,7 @@ export default function App() {
                   <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/reset-password" element={<SetPassword mode="reset" />} />
                   <Route path="/accept-invite" element={<SetPassword mode="invite" />} />
+                  <Route path="/change-password" element={<SetPassword mode="first" />} />
 
                   <Route path="/admin" element={<RequireRole roles={STAFF_ROLES}><AdminLayout /></RequireRole>}>
                     <Route index element={<admin.Overview />} />

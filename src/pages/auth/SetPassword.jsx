@@ -9,7 +9,7 @@ import AuthShell from './AuthShell.jsx'
 
 /** Shared by /reset-password (recovery link) and /accept-invite (invitation link). Both arrive with a short-lived session in the URL. */
 export default function SetPassword({ mode = 'reset' }) {
-  const { session, loading, refreshProfile } = useAuth()
+  const { session, loading, refreshProfile, profile } = useAuth()
   const nav = useNavigate()
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
@@ -19,14 +19,16 @@ export default function SetPassword({ mode = 'reset' }) {
   useEffect(() => { const t = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(t) }, [])
 
   const invite = mode === 'invite'
+  const first = mode === 'first'
   const problems = []
+  if (pw === 'Password123!') problems.push('Choose a different password from the temporary one.')
   if (pw && pw.length < 10) problems.push('Use at least 10 characters.')
   if (pw2 && pw !== pw2) problems.push('Passwords do not match.')
-  const ready = pw.length >= 10 && pw === pw2
+  const ready = pw.length >= 10 && pw === pw2 && pw !== 'Password123!'
 
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { await setPassword(pw); await refreshProfile(); nav('/login', { replace: true }) } catch (x) { setErr(x.message) } finally { setBusy(false) }
+    try { await setPassword(pw); await refreshProfile(); nav(first ? homeForRole(profile?.role) : '/login', { replace: true }) } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
 
   if (loading || (!session && !waited)) return <AuthShell title="One moment…"><div className="grid place-items-center py-6"><Spinner className="h-7 w-7" /></div></AuthShell>
@@ -36,12 +38,12 @@ export default function SetPassword({ mode = 'reset' }) {
     </AuthShell>
   )
   return (
-    <AuthShell title={invite ? 'Welcome — set your password' : 'Choose a new password'} subtitle={invite ? 'This activates your account.' : undefined}>
+    <AuthShell title={first ? 'Set your own password' : invite ? 'Welcome — set your password' : 'Choose a new password'} subtitle={first ? 'You signed in with a temporary password. Choose your own to continue.' : invite ? 'This activates your account.' : undefined}>
       <form onSubmit={submit} className="space-y-4">
         {err && <Alert tone="error">{err}</Alert>}
         <Field label="New password" type="password" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} hint="At least 10 characters." />
         <Field label="Confirm password" type="password" autoComplete="new-password" required value={pw2} onChange={(e) => setPw2(e.target.value)} error={problems.find((p) => p.startsWith('Passwords'))} />
-        <Btn type="submit" variant="primary" size="lg" loading={busy} disabled={!ready} className="w-full">{invite ? 'Activate account' : 'Save password'}</Btn>
+        <Btn type="submit" variant="primary" size="lg" loading={busy} disabled={!ready} className="w-full">{invite || first ? 'Activate account' : 'Save password'}</Btn>
       </form>
     </AuthShell>
   )

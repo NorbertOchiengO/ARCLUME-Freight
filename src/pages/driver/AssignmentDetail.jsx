@@ -57,7 +57,9 @@ export default function AssignmentDetail() {
           <li key={d.id} className="rounded-sm border border-line bg-white p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-navy">{DOC_TYPES[d.doc_type]} <span className="font-mono text-xs text-slate">{d.reference}</span></span><StatusBadge status={d.status} map={DOC_STATUS} /></div>
             {d.review_note && <p className="mt-1 text-sm text-red-800">Note from dispatch: {d.review_note}</p>}
-            {d.requires_driver_signature && d.status === 'issued' && <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setSign(d)}>Review & sign</Btn>}
+            {d.requires_driver_signature && d.status === 'issued' && (d.doc_type === 'delivery_note' && !a.shipments.find((x) => x.id === d.shipment_id)?.delivery?.submitted_at
+              ? <p className="mt-2 text-sm text-slate">You sign this after you deliver. Record the delivery on the Journey screen when you arrive, then come back here to sign.</p>
+              : <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setSign(d)}>Review & sign</Btn>)}
             {['signed', 'submitted'].includes(d.status) && <p className="mt-1 text-sm text-slate">Signed — waiting for dispatch approval.</p>}
           </li>))}</ul>}
       </Section>

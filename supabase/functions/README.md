@@ -27,3 +27,8 @@ supabase functions deploy invite-user render-document-pdf route-plan
 
 Never put the service-role key in a `VITE_*` variable or any file under `src/`: it bypasses Row Level Security.
 Add `https://your-domain.example/accept-invite` and `/reset-password` to **Authentication → URL Configuration → Redirect URLs**.
+
+## Temporary password for new accounts
+`invite-user` creates the account immediately (no email link) with the temporary password `Password123!` and marks it `must_change_password`.
+The person is sent to `/change-password` after their first sign-in and cannot use the app until they choose their own password.
+Override the temporary password with `supabase secrets set DEFAULT_INVITE_PASSWORD=...` if you want something different. "Resend invite" resets an unactivated account back to the temporary password.

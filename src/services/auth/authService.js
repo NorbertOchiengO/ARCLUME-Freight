@@ -20,7 +20,7 @@ export async function sendPasswordReset(email) {
 /** Used by both the password-reset and the invitation-acceptance screens (the user arrives with a recovery/invite session). */
 export async function setPassword(password) {
   const sb = requireSupabase()
-  const { error } = await sb.auth.updateUser({ password })
+  const { error } = await sb.auth.updateUser({ password, data: { must_change_password: false } })
   if (error) throw friendlyError(error)
   await sb.rpc('mark_profile_activated')
 }

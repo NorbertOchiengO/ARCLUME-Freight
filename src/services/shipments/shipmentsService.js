@@ -40,7 +40,7 @@ export const updateShipment = (id, v) => unwrap(from('shipments').update(payload
 
 // cargo / containers / intermediate stops
 const cargoRec = (v) => clean({
-  shipment_id: v.shipment_id, container_id: v.container_id || null, description: v.description, category: v.category, quantity: Number(v.quantity || 1), package_type: v.package_type,
+  shipment_id: v.shipment_id, container_id: v.container_id || null, description: v.description, category: v.category || 'general', quantity: Number(v.quantity || 1), package_type: v.package_type,
   weight_kg: Number(v.weight_kg || 0), length_cm: v.length_cm === '' ? null : v.length_cm, width_cm: v.width_cm === '' ? null : v.width_cm, height_cm: v.height_cm === '' ? null : v.height_cm,
   hazardous: !!v.hazardous, handling_instructions: v.handling_instructions,
 })
