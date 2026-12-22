@@ -26,6 +26,9 @@ export const DOC_STATUS = {
   rejected: { label: 'Needs correction', tone: 'red' },
   void: { label: 'Void', tone: 'slate' },
 }
+/** A document with status 'issued' that nobody has to sign is informational (e.g. the cargo manifest), so don't say "Awaiting signature". */
+export const DOC_STATUS_VIEW = { ...DOC_STATUS, issued_info: { label: 'Issued · for information', tone: 'slate' } }
+export const docStatusKey = (d) => (d.status === 'issued' && d.requires_driver_signature === false && !d.requires_recipient_signature ? 'issued_info' : d.status)
 export const DOC_TYPES = {
   dispatch_note: 'Dispatch note', delivery_note: 'Delivery note', proof_of_delivery: 'Proof of delivery', cargo_manifest: 'Cargo manifest',
   invoice: 'Invoice', quotation: 'Quotation', expense_receipt: 'Expense receipt', incident_report: 'Incident report',

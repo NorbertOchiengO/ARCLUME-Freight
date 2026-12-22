@@ -9,7 +9,7 @@ import { approveDocument, createDocument, documentPdfUrl, documentSignatures, do
 import { listShipments } from '../../services/shipments/shipmentsService.js'
 import { listAssignments } from '../../services/dispatch/dispatchService.js'
 import { fmtDateTime } from '../../lib/format.js'
-import { DOC_STATUS, DOC_TYPES } from '../../lib/status.js'
+import { DOC_STATUS, DOC_STATUS_VIEW, DOC_TYPES, docStatusKey } from '../../lib/status.js'
 import { ErrorState, Alert, Badge, Btn, ConfirmDialog, DataTable, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, Tabs, Timeline } from '../../components/app/index.js'
 
 const PAGE = 25
@@ -42,7 +42,7 @@ function Detail({ id, onClose, onChanged }) {
   const reviewable = ['signed', 'submitted'].includes(doc.status)
   return (
     <Drawer open onClose={onClose} title={doc.reference} subtitle={`${DOC_TYPES[doc.doc_type]} · v${doc.current_version}`} width="max-w-2xl">
-      <div className="mb-4 flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} map={DOC_STATUS} />{doc.shipments?.reference && <Badge>{doc.shipments.reference}</Badge>}{doc.customers?.name && <Badge>{doc.customers.name}</Badge>}
+      <div className="mb-4 flex flex-wrap items-center gap-2"><StatusBadge status={docStatusKey(doc)} map={DOC_STATUS_VIEW} />{doc.shipments?.reference && <Badge>{doc.shipments.reference}</Badge>}{doc.customers?.name && <Badge>{doc.customers.name}</Badge>}
         <Btn size="sm" icon={FileDown} loading={busy} onClick={() => pdf(null)}>Open PDF</Btn></div>
       {doc.review_note && <Alert tone={doc.status === 'rejected' ? 'error' : 'info'} className="mb-4" title="Review note">{doc.review_note}</Alert>}
       <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ value: 'content', label: 'Content' }, { value: 'versions', label: 'Versions', count: versions.data?.length }, { value: 'sigs', label: 'Signatures', count: sigs.data?.length }]} />
@@ -106,7 +106,7 @@ export default function Documents() {
         toolbar={<><SearchInput className="w-full sm:w-64" value={search} onChange={setSearch} placeholder="Search reference" />
           <select aria-label="Type" className={sel_} value={type} onChange={(e) => set({ type: e.target.value })}><option value="">All types</option>{Object.entries(DOC_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <select aria-label="Status" className={sel_} value={status} onChange={(e) => set({ status: e.target.value })}><option value="">All statuses</option>{Object.entries(DOC_STATUS).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}</select></>}
-        columns={[{ key: 'reference', header: 'Reference' }, { key: 'doc_type', header: 'Type', render: (r) => DOC_TYPES[r.doc_type] }, { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} map={DOC_STATUS} /> },
+        columns={[{ key: 'reference', header: 'Reference' }, { key: 'doc_type', header: 'Type', render: (r) => DOC_TYPES[r.doc_type] }, { key: 'status', header: 'Status', render: (r) => <StatusBadge status={docStatusKey(r)} map={DOC_STATUS_VIEW} /> },
           { key: 'ship', header: 'Shipment', render: (r) => r.shipments?.reference || '—' }, { key: 'drv', header: 'Driver', hideOnMobile: true, render: (r) => r.drivers?.profiles?.full_name || '—' }, { key: 'created_at', header: 'Created', render: (r) => fmtDateTime(r.created_at) }]} />
       {sel && <Detail id={sel} onClose={() => setSel(null)} onChanged={reload} />}
       {create && <CreateModal onClose={() => setCreate(false)} onCreated={(id) => { reload(); setSel(id) }} />}

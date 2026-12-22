@@ -7,7 +7,7 @@ import { useDriverBundle } from '../../hooks/useDriverBundle.js'
 import { perform } from '../../services/offline/driverActions.js'
 import { navigationUrl } from '../../lib/geo.js'
 import { fmtDateTime, fmtKg, fmtKm } from '../../lib/format.js'
-import { ASSIGNMENT_STATUS, DOC_STATUS, DOC_TYPES, SHIPMENT_STATUS } from '../../lib/status.js'
+import { ASSIGNMENT_STATUS, DOC_STATUS_VIEW, DOC_TYPES, SHIPMENT_STATUS, docStatusKey } from '../../lib/status.js'
 import { Alert, Badge, Btn, Card, Checkbox, ErrorState, Field, Skeleton, StatusBadge } from '../../components/app/index.js'
 import MapView from '../../components/app/MapView.jsx'
 import { Big, Row, Section, StaleNote } from './ui.jsx'
@@ -55,11 +55,12 @@ export default function AssignmentDetail() {
       <Section title="Documents">
         {docs.length === 0 ? <p className="text-sm text-slate">Dispatch hasn’t issued documents yet.</p> : <ul className="space-y-2">{docs.map((d) => (
           <li key={d.id} className="rounded-sm border border-line bg-white p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-navy">{DOC_TYPES[d.doc_type]} <span className="font-mono text-xs text-slate">{d.reference}</span></span><StatusBadge status={d.status} map={DOC_STATUS} /></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-navy">{DOC_TYPES[d.doc_type]} <span className="font-mono text-xs text-slate">{d.reference}</span></span><StatusBadge status={docStatusKey(d)} map={DOC_STATUS_VIEW} /></div>
             {d.review_note && <p className="mt-1 text-sm text-red-800">Note from dispatch: {d.review_note}</p>}
             {d.requires_driver_signature && d.status === 'issued' && (d.doc_type === 'delivery_note' && !a.shipments.find((x) => x.id === d.shipment_id)?.delivery?.submitted_at
               ? <p className="mt-2 text-sm text-slate">You sign this after you deliver. Record the delivery on the Journey screen when you arrive, then come back here to sign.</p>
               : <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setSign(d)}>Review & sign</Btn>)}
+            {d.status === 'issued' && !d.requires_driver_signature && <p className="mt-1 text-sm text-slate">{d.doc_type === 'cargo_manifest' ? 'This is the cargo list. You confirm it with “Cargo acknowledgement” further down — no signature needed.' : 'For your information — no signature needed.'}</p>}
             {['signed', 'submitted'].includes(d.status) && <p className="mt-1 text-sm text-slate">Signed — waiting for dispatch approval.</p>}
           </li>))}</ul>}
       </Section>
