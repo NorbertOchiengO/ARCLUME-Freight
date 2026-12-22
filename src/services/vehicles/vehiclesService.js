@@ -67,4 +67,4 @@ export const saveMaintenance = (values) => {
   return values.id ? unwrap(fromOrg('vehicle_maintenance').update(rec).eq('id', values.id).select().single()) : unwrap(fromOrg('vehicle_maintenance').insert(rec).select().single())
 }
 export const vehicleExpenses = (vehicleId) => unwrap(fromOrg('expenses').select('*').eq('vehicle_id', vehicleId).order('expense_date', { ascending: false }).limit(100))
-export const vehicleTrips = (vehicleId) => unwrap(fromOrg('trips').select('*, drivers(driver_code)').eq('vehicle_id', vehicleId).order('created_at', { ascending: false }).limit(30))
+export const vehicleTrips = (vehicleId) => unwrap(fromOrg('trips').select('*, drivers!trips_driver_id_fkey(driver_code)').eq('vehicle_id', vehicleId).order('created_at', { ascending: false }).limit(30))

@@ -69,7 +69,7 @@ export async function assignDefaultVehicle(driverId, vehicleId) {
 }
 
 export const driverAssignments = (driverId) =>
-  unwrap(fromOrg('assignments').select('*, vehicles(registration_number), routes(name), shipments(id, reference, status, destination_name)').eq('driver_id', driverId).order('scheduled_start', { ascending: false }).limit(50))
+  unwrap(fromOrg('assignments').select('*, vehicles!assignments_vehicle_id_fkey(registration_number), routes!assignments_route_id_fkey(name), shipments!shipments_assignment_id_fkey(id, reference, status, destination_name)').eq('driver_id', driverId).order('scheduled_start', { ascending: false }).limit(50))
 export const driverAttendance = (driverId, limit = 60) => unwrap(fromOrg('attendance').select('*').eq('driver_id', driverId).order('work_date', { ascending: false }).limit(limit))
 export const driverIncidents = (driverId) => unwrap(fromOrg('incidents').select('*').eq('driver_id', driverId).order('occurred_at', { ascending: false }).limit(50))
 export const driverPerformance = (from_, to, ) => rpc('driver_performance', { p_org_id: requireActiveOrg(), p_from: from_, p_to: to })

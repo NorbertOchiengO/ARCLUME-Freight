@@ -24,8 +24,14 @@ export const createOrganization = ({ code, name, slug, region }) => rpc('create_
 export const updateOrganization = (id, patch) => rpc('update_organization', {
   p_id: id, p_name: patch.name ?? null, p_slug: patch.slug ?? null, p_status: patch.status ?? null, p_region: patch.region ?? null, p_make_intake: !!patch.makeIntake,
 })
-export const listAudit = ({ table, limit = 100 } = {}) => {
-  let q = fromOrg('audit_logs').select('*, profiles!actor_id(full_name)').order('created_at', { ascending: false }).limit(limit)
+// audit_logs.actor_id has no foreign key to profiles (log rows must outlive users), so names are looked up separately.
+export const listAudit = async ({ table, limit = 100 } = {}) => {
+  let q = fromOrg('audit_logs').select('*').order('created_at', { ascending: false }).limit(limit)
   if (table) q = q.eq('table_name', table)
-  return unwrap(q)
+  const rows = await unwrap(q)
+  const ids = [...new Set(rows.map((r) => r.actor_id).filter(Boolean))]
+  if (!ids.length) return rows
+  const people = await unwrap(from('profiles').select('id, full_name').in('id', ids))
+  const names = new Map(people.map((p) => [p.id, p.full_name]))
+  return rows.map((r) => ({ ...r, profiles: r.actor_id ? { full_name: names.get(r.actor_id) || null } : null }))
 }

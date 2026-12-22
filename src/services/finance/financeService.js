@@ -1,7 +1,7 @@
 import { from, rpc, unwrap, unwrapWithCount, clean, range, fromOrg } from '../supabase/helpers.js'
 
 export async function listInvoices({ status, search, customerId, overdue, page = 1, pageSize = 25 } = {}) {
-  let q = fromOrg('invoices').select('*, customers(name, customer_code), shipments(reference)', { count: 'exact' }).order('created_at', { ascending: false })
+  let q = fromOrg('invoices').select('*, customers!invoices_customer_id_fkey(name, customer_code), shipments!invoices_shipment_id_fkey(reference)', { count: 'exact' }).order('created_at', { ascending: false })
   if (status) q = q.eq('status', status)
   if (customerId) q = q.eq('customer_id', customerId)
   if (search) q = q.ilike('reference', `%${search.trim()}%`)
@@ -10,7 +10,7 @@ export async function listInvoices({ status, search, customerId, overdue, page =
   return unwrapWithCount(q.range(a, b))
 }
 export const getInvoice = async (id) => {
-  const inv = await unwrap(fromOrg('invoices').select('*, customers(*), shipments(reference, id, origin_name, destination_name)').eq('id', id).single())
+  const inv = await unwrap(fromOrg('invoices').select('*, customers!invoices_customer_id_fkey(*), shipments!invoices_shipment_id_fkey(reference, id, origin_name, destination_name)').eq('id', id).single())
   const [items, payments, doc] = await Promise.all([
     unwrap(fromOrg('invoice_items').select('*').eq('invoice_id', id).order('sort_order')),
     unwrap(fromOrg('payments').select('*, profiles!recorded_by(full_name)').eq('invoice_id', id).order('paid_on')),
@@ -42,7 +42,7 @@ export const recordPayment = (p) => rpc('record_payment', { p_invoice: p.invoice
 
 // expenses
 export const listExpenses = ({ status, vehicleId, driverId, from: f, to } = {}) => {
-  let q = fromOrg('expenses').select('*, vehicles(registration_number), drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), shipments(reference)').order('expense_date', { ascending: false }).limit(500)
+  let q = fromOrg('expenses').select('*, vehicles!expenses_vehicle_id_fkey(registration_number), drivers!expenses_driver_id_fkey(driver_code, profiles!drivers_profile_id_fkey(full_name)), shipments!expenses_shipment_id_fkey(reference)').order('expense_date', { ascending: false }).limit(500)
   if (status) q = q.eq('status', status)
   if (vehicleId) q = q.eq('vehicle_id', vehicleId)
   if (driverId) q = q.eq('driver_id', driverId)

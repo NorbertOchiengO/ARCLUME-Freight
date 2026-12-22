@@ -10,7 +10,7 @@ export const updateAssignment = (id, a) =>
 export const cancelAssignment = (id, reason) => rpc('cancel_assignment', { p_id: id, p_reason: reason })
 
 export const listAssignments = ({ status, driverId, vehicleId, from: f, to } = {}) => {
-  let q = fromOrg('assignments').select('*, drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), vehicles(registration_number, fleet_id, max_payload_kg, ownership_type), routes(name, reference), trips(id, status, reference), shipments(id, reference, status, destination_name, total_weight_kg)')
+  let q = fromOrg('assignments').select('*, drivers!assignments_driver_id_fkey(driver_code, profiles!drivers_profile_id_fkey(full_name)), vehicles!assignments_vehicle_id_fkey(registration_number, fleet_id, max_payload_kg, ownership_type), routes!assignments_route_id_fkey(name, reference), trips!trips_assignment_id_fkey(id, status, reference), shipments!shipments_assignment_id_fkey(id, reference, status, destination_name, total_weight_kg)')
     .order('scheduled_start', { ascending: false }).limit(300)
   if (status) q = Array.isArray(status) ? q.in('status', status) : q.eq('status', status)
   if (driverId) q = q.eq('driver_id', driverId)
@@ -19,7 +19,7 @@ export const listAssignments = ({ status, driverId, vehicleId, from: f, to } = {
   if (to) q = q.lte('scheduled_start', to)
   return unwrap(q)
 }
-export const getAssignment = (id) => unwrap(fromOrg('assignments').select('*, drivers(id, driver_code, profile_id, profiles!drivers_profile_id_fkey(full_name, phone)), vehicles(*), routes(*), trips(*), shipments(*)').eq('id', id).single())
+export const getAssignment = (id) => unwrap(fromOrg('assignments').select('*, drivers!assignments_driver_id_fkey(id, driver_code, profile_id, profiles!drivers_profile_id_fkey(full_name, phone)), vehicles!assignments_vehicle_id_fkey(*), routes!assignments_route_id_fkey(*), trips!trips_assignment_id_fkey(*), shipments!shipments_assignment_id_fkey(*)').eq('id', id).single())
 export const dispatchNoteFor = (assignmentId) => unwrap(fromOrg('dispatch_notes').select('*, documents(*)').eq('assignment_id', assignmentId).maybeSingle())
 export const dispatchChecks = (assignmentId) => rpc('get_dispatch_checks', { p_assignment: assignmentId })
 export const createDispatchNote = (assignmentId) => rpc('create_dispatch_note', { p_assignment: assignmentId })
