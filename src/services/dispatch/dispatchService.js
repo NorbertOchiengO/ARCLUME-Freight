@@ -1,4 +1,4 @@
-import { from, rpc, unwrap } from '../supabase/helpers.js'
+import { from, rpc, unwrap, fromOrg } from '../supabase/helpers.js'
 
 export const checkAssignment = ({ driverId, vehicleId, start, end, shipmentIds, excludeId }) =>
   rpc('check_assignment', { p_driver: driverId, p_vehicle: vehicleId, p_start: start, p_end: end, p_shipments: shipmentIds || [], p_exclude: excludeId || null })
@@ -10,7 +10,7 @@ export const updateAssignment = (id, a) =>
 export const cancelAssignment = (id, reason) => rpc('cancel_assignment', { p_id: id, p_reason: reason })
 
 export const listAssignments = ({ status, driverId, vehicleId, from: f, to } = {}) => {
-  let q = from('assignments').select('*, drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), vehicles(registration_number, fleet_id, max_payload_kg, ownership_type), routes(name, reference), trips(id, status, reference), shipments(id, reference, status, destination_name, total_weight_kg)')
+  let q = fromOrg('assignments').select('*, drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), vehicles(registration_number, fleet_id, max_payload_kg, ownership_type), routes(name, reference), trips(id, status, reference), shipments(id, reference, status, destination_name, total_weight_kg)')
     .order('scheduled_start', { ascending: false }).limit(300)
   if (status) q = Array.isArray(status) ? q.in('status', status) : q.eq('status', status)
   if (driverId) q = q.eq('driver_id', driverId)
@@ -19,9 +19,9 @@ export const listAssignments = ({ status, driverId, vehicleId, from: f, to } = {
   if (to) q = q.lte('scheduled_start', to)
   return unwrap(q)
 }
-export const getAssignment = (id) => unwrap(from('assignments').select('*, drivers(id, driver_code, profile_id, profiles!drivers_profile_id_fkey(full_name, phone)), vehicles(*), routes(*), trips(*), shipments(*)').eq('id', id).single())
-export const dispatchNoteFor = (assignmentId) => unwrap(from('dispatch_notes').select('*, documents(*)').eq('assignment_id', assignmentId).maybeSingle())
+export const getAssignment = (id) => unwrap(fromOrg('assignments').select('*, drivers(id, driver_code, profile_id, profiles!drivers_profile_id_fkey(full_name, phone)), vehicles(*), routes(*), trips(*), shipments(*)').eq('id', id).single())
+export const dispatchNoteFor = (assignmentId) => unwrap(fromOrg('dispatch_notes').select('*, documents(*)').eq('assignment_id', assignmentId).maybeSingle())
 export const dispatchChecks = (assignmentId) => rpc('get_dispatch_checks', { p_assignment: assignmentId })
 export const createDispatchNote = (assignmentId) => rpc('create_dispatch_note', { p_assignment: assignmentId })
 export const updateDispatchChecklist = (documentId, checklist) => rpc('update_dispatch_checklist', { p_document: documentId, p_checklist: checklist })
-export const cargoAcknowledgements = (assignmentId) => unwrap(from('cargo_acknowledgements').select('*').eq('assignment_id', assignmentId).order('acknowledged_at', { ascending: false }))
+export const cargoAcknowledgements = (assignmentId) => unwrap(fromOrg('cargo_acknowledgements').select('*').eq('assignment_id', assignmentId).order('acknowledged_at', { ascending: false }))

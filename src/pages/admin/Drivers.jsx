@@ -5,8 +5,9 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useQuery } from '../../hooks/useQuery.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
 import { useAction } from '../../hooks/useAction.js'
-import { Btn, Chips, DataTable, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, Badge, Alert } from '../../components/app/index.js'
-import { createAndInviteDriver, listDrivers, listLicenceCategories } from '../../services/drivers/driversService.js'
+import { Btn, Chips, DataTable, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, Badge, Alert, LicenceClassField } from '../../components/app/index.js'
+import { useRequirements } from '../../hooks/useRequirements.js'
+import { createAndInviteDriver, listDrivers } from '../../services/drivers/driversService.js'
 import { EMPLOYMENT_STATUS } from '../../lib/status.js'
 import { fmtDate } from '../../lib/format.js'
 
@@ -15,13 +16,13 @@ const FILTERS = [
   { value: 'on_duty', label: 'On duty' }, { value: 'off_duty', label: 'Off duty' }, { value: 'licence_expiring', label: 'Licence expiring' },
   { value: 'licence_expired', label: 'Licence expired' }, { value: 'inactive', label: 'Inactive' },
 ]
-const EMPTY = { full_name: '', email: '', phone: '', licence_number: '', licence_category: 'C', licence_expiry: '', years_experience: '', address: '', emergency_contact_name: '', emergency_contact_phone: '', date_joined: '' }
+const EMPTY = { full_name: '', email: '', phone: '', licence_number: '', licence_category: '', licence_expiry: '', licence_endorsements: '', licence_restrictions: '', medical_certificate_expiry: '', years_experience: '', address: '', emergency_contact_name: '', emergency_contact_phone: '', date_joined: '' }
 
 function InviteModal({ open, onClose, onDone }) {
   const [v, setV] = useState(EMPTY)
   const [errs, setErrs] = useState({})
   const { busy, run } = useAction()
-  const cats = useQuery(() => listLicenceCategories(), [], { enabled: open })
+  const reqs = useRequirements()
   const set = (k) => (e) => setV((s) => ({ ...s, [k]: e.target.value }))
 
   function validate() {
@@ -36,7 +37,7 @@ function InviteModal({ open, onClose, onDone }) {
   }
   async function submit() {
     if (!validate()) return
-    const res = await run(() => createAndInviteDriver(v), { success: (r) => `Driver account created for ${v.email}. Temporary password: ${r?.temporary_password || 'Password123!'} (must be changed at first sign-in)` })
+    const res = await run(() => createAndInviteDriver(v), { success: `Invitation sent to ${v.email}` })
     if (res) { setV(EMPTY); onDone(); onClose() }
   }
   return (
@@ -49,8 +50,11 @@ function InviteModal({ open, onClose, onDone }) {
         <Field label="Phone" type="tel" value={v.phone} onChange={set('phone')} />
         <Field label="Date joined" type="date" value={v.date_joined} onChange={set('date_joined')} />
         <Field label="Licence number" required value={v.licence_number} onChange={set('licence_number')} error={errs.licence_number} />
-        <Field label="Licence category" as="select" required value={v.licence_category} onChange={set('licence_category')} options={(cats.data || [{ code: 'C', description: 'C' }]).map((c) => ({ value: c.code, label: `${c.code}${c.description ? ` — ${c.description}` : ''}` }))} />
+        <LicenceClassField required value={v.licence_category} onChange={set('licence_category')} />
         <Field label="Licence expiry" type="date" required value={v.licence_expiry} onChange={set('licence_expiry')} error={errs.licence_expiry} />
+        <Field label="Endorsements" value={v.licence_endorsements} onChange={set('licence_endorsements')} hint="Comma-separated, as printed on the licence" />
+        <Field label="Restrictions" value={v.licence_restrictions} onChange={set('licence_restrictions')} hint="Comma-separated" />
+        {reqs.has('medical_certificate_expiry') && <Field label="Medical certificate expiry" type="date" value={v.medical_certificate_expiry} onChange={set('medical_certificate_expiry')} />}
         <Field label="Years of experience" type="number" min="0" step="0.5" value={v.years_experience} onChange={set('years_experience')} error={errs.years_experience} />
         <Field label="Emergency contact name" value={v.emergency_contact_name} onChange={set('emergency_contact_name')} />
         <Field label="Emergency contact phone" type="tel" value={v.emergency_contact_phone} onChange={set('emergency_contact_phone')} />

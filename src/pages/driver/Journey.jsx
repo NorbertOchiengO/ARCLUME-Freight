@@ -9,9 +9,10 @@ import { createGpsTracker, currentPosition } from '../../services/tracking/gpsTr
 import { navigationUrl } from '../../lib/geo.js'
 import { fmtRelative, fmtTime } from '../../lib/format.js'
 import { DELAY_CAUSES, SHIPMENT_STATUS } from '../../lib/status.js'
-import { Alert, Badge, Btn, Card, EmptyState, ErrorState, Field, FormGrid, Modal, PhotoPicker, SignaturePad, Skeleton, StatusBadge } from '../../components/app/index.js'
+import { Alert, Badge, Btn, Card, EmptyState, ErrorState, Field, FormGrid, Modal, PhotoPicker, SignaturePad, Skeleton, StatusBadge, UnitField } from '../../components/app/index.js'
 import { Checkbox } from '../../components/app/Field.jsx'
 import { Big, Row, Section, StaleNote } from './ui.jsx'
+import { ownPath } from '../../services/supabase/helpers.js'
 
 // All writes use perform(): sent now when online, otherwise saved on the device and replayed in order with idempotency keys.
 function useDo(reload) {
@@ -54,8 +55,8 @@ function DeliveryWizard({ trip, shipment, onClose, onDone }) {
     try {
       const cid = newId(); const uploads = []
       let sigPath = null
-      if (!failed && method === 'signature') { const blob = await pad.current.toBlob(); sigPath = `${profile.id}/rcpt-${cid}.png`; uploads.push({ bucket: 'delivery-evidence', path: sigPath, blob }) }
-      const evidence = photos.map((p, i) => { const path = `${profile.id}/ev-${cid}-${i}.jpg`; uploads.push({ bucket: 'delivery-evidence', path, blob: p }); return path })
+      if (!failed && method === 'signature') { const blob = await pad.current.toBlob(); sigPath = ownPath(profile.id, `rcpt-${cid}.png`); uploads.push({ bucket: 'delivery-evidence', path: sigPath, blob }) }
+      const evidence = photos.map((p, i) => { const path = ownPath(profile.id, `ev-${cid}-${i}.jpg`); uploads.push({ bucket: 'delivery-evidence', path, blob: p }); return path })
       const usesCode = !failed && method === 'code'
       const r = await perform('submit_delivery', { p: { trip_id: trip.id, shipment_id: shipment.id, outcome: f.outcome, delivered_quantity: delivered, rejected_quantity: rejected, missing_quantity: Math.max(0, missing),
         cargo_condition: f.cargo_condition, recipient_name: f.recipient_name, recipient_phone: f.recipient_phone, remarks: f.remarks, verification_code: usesCode ? f.code : null, recipient_signature_path: sigPath, evidence_paths: evidence, client_submission_id: cid } },
@@ -153,7 +154,7 @@ export default function Journey() {
           <p className="font-bold text-navy">{run.reference} · {run.vehicle?.registration}</p>
           {blockers.length > 0 ? <Alert tone="warning" title="Not ready yet">{blockers.join(' ')} <Link className="underline" to={`/driver/assignments/${run.id}`}>Open run</Link></Alert> : trip.status === 'completed' ? <Alert tone="success">This journey is complete.</Alert> : (
             <>
-              <Field label="Odometer at start (km)" type="number" inputMode="decimal" value={odo} onChange={(e) => setOdo(e.target.value)} />
+              <UnitField kind="distance" label="Odometer at start" inputMode="decimal" value={odo} onChange={setOdo} />
               <div className="rounded-sm border border-line p-3"><Checkbox checked={live} onChange={(e) => setLive(e.target.checked)} label="Share my live location with dispatch during this journey"
                 hint="Only while this journey is active and this screen is open. It stops automatically when the journey ends. If you decline, your checkpoints and arrivals still keep dispatch informed." /></div>
               <Btn size="xl" variant="primary" icon={Play} className="w-full" loading={busy} onClick={start}>Start journey</Btn>
@@ -201,7 +202,7 @@ export default function Journey() {
 
       <Section title="Finish">
         <Card className="space-y-3">
-          <Field label="Odometer at end (km)" type="number" inputMode="decimal" value={odo} onChange={(e) => setOdo(e.target.value)} />
+          <UnitField kind="distance" label="Odometer at end" inputMode="decimal" value={odo} onChange={setOdo} />
           <Btn size="xl" variant="primary" className="w-full" loading={busy} disabled={pending.length > 0} onClick={end}>End journey</Btn>
           {pending.length > 0 && <p className="text-xs text-slate">Submit delivery details for every shipment before ending the journey.</p>}
         </Card>

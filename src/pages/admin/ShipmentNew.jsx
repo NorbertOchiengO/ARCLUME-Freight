@@ -6,7 +6,8 @@ import { useAction } from '../../hooks/useAction.js'
 import { allCustomers } from '../../services/customers/customersService.js'
 import { createShipment, saveCargo, saveContainer } from '../../services/shipments/shipmentsService.js'
 import { toLocalInput, fromLocalInput } from '../../lib/format.js'
-import { Alert, Btn, Card, CardHeader, Checkbox, Field, FormGrid, PageHeader } from '../../components/app/index.js'
+import { Alert, Btn, Card, CardHeader, Checkbox, Field, FormGrid, PageHeader, UnitField } from '../../components/app/index.js'
+import { useRegion } from '../../hooks/useRegion.js'
 
 const blankItem = { description: '', category: 'general', quantity: 1, package_type: 'pallet', weight_kg: '', hazardous: false, handling_instructions: '' }
 const blankCont = { container_no: '', container_type: '20GP', seal_no: '' }
@@ -21,6 +22,7 @@ export default function ShipmentNew() {
     consignee_name: '', consignee_phone: '', special_handling: '', internal_notes: '', est_departure: '', est_arrival: '', quoted_amount: '' })
   const [items, setItems] = useState([{ ...blankItem }])
   const [conts, setConts] = useState([])
+  const { taxLabel } = useRegion()
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   const setItem = (i, k, v) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
   const setCont = (i, k, v) => setConts((xs) => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
@@ -57,7 +59,7 @@ export default function ShipmentNew() {
           <Field as="select" label="Customer" required placeholder="Select customer…" value={f.customer_id} onChange={set('customer_id')} options={(customers || []).map((c) => ({ value: c.id, label: `${c.name} (${c.customer_code})` }))} />
           <Field as="select" label="Priority" value={f.priority} onChange={set('priority')} options={[{ value: 'standard', label: 'Standard' }, { value: 'express', label: 'Express' }, { value: 'urgent', label: 'Urgent' }]} />
           <Field label="Service type" value={f.service_type} onChange={set('service_type')} />
-          <Field label="Quoted amount (excl. VAT)" type="number" min="0" step="0.01" value={f.quoted_amount} onChange={set('quoted_amount')} />
+          <Field label={`Quoted amount (excl. ${taxLabel})`} type="number" min="0" step="0.01" value={f.quoted_amount} onChange={set('quoted_amount')} />
         </FormGrid>
       </Card>
       <Card>
@@ -83,7 +85,7 @@ export default function ShipmentNew() {
                 <Field label="Description" className="sm:col-span-3" value={it.description} onChange={(e) => setItem(i, 'description', e.target.value)} />
                 <Field label="Quantity" type="number" min="1" value={it.quantity} onChange={(e) => setItem(i, 'quantity', e.target.value)} />
                 <Field label="Package type" value={it.package_type} onChange={(e) => setItem(i, 'package_type', e.target.value)} />
-                <Field label="Total weight (kg)" type="number" min="0" step="0.1" value={it.weight_kg} onChange={(e) => setItem(i, 'weight_kg', e.target.value)} />
+                <UnitField kind="weight" label="Total weight" min="0" value={it.weight_kg} onChange={(x) => setItem(i, 'weight_kg', x)} />
                 <Field label="Handling instructions" className="sm:col-span-2" value={it.handling_instructions} onChange={(e) => setItem(i, 'handling_instructions', e.target.value)} />
                 <div className="flex items-end justify-between gap-3"><Checkbox label="Hazardous" checked={it.hazardous} onChange={(e) => setItem(i, 'hazardous', e.target.checked)} />
                   {items.length > 1 && <Btn size="sm" variant="danger-outline" icon={Trash2} onClick={() => setItems((x) => x.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`}>Remove</Btn>}</div>

@@ -9,6 +9,7 @@ import { listRules } from '../../services/finance/financeService.js'
 import { fmtDate } from '../../lib/format.js'
 import { SHIPMENT_STATUS } from '../../lib/status.js'
 import { Badge, Btn, Checkbox, DataTable, Drawer, Dl, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, EmptyState } from '../../components/app/index.js'
+import { useRegion } from '../../hooks/useRegion.js'
 import { Link } from 'react-router-dom'
 
 const PAGE = 25
@@ -18,6 +19,7 @@ function CustomerForm({ value, onClose, onSaved }) {
   const [f, setF] = useState({ ...blank, ...value })
   const { busy, run } = useAction()
   const { data: rules } = useQuery(() => listRules().catch(() => []), [])
+  const { idLabel } = useRegion()
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
   const emailBad = f.email && !/^\S+@\S+\.\S+$/.test(f.email)
   const types = rules?.length ? rules.map((r) => ({ value: r.invoice_type, label: r.label || r.invoice_type })) : [{ value: 'standard', label: 'Standard' }]
@@ -34,7 +36,7 @@ function CustomerForm({ value, onClose, onSaved }) {
           <Field label="Contact person" value={f.contact_name || ''} onChange={set('contact_name')} />
           <Field label="Email" type="email" value={f.email || ''} onChange={set('email')} error={emailBad ? 'Enter a valid email' : undefined} />
           <Field label="Phone" value={f.phone || ''} onChange={set('phone')} />
-          <Field label="Tax / VAT number" value={f.tax_number || ''} onChange={set('tax_number')} />
+          <Field label={`Tax number (${idLabel('tax_id', 'tax ID')})`} value={f.tax_number || ''} onChange={set('tax_number')} />
           <Field as="select" label="Default invoice type" options={types} value={f.default_invoice_type} onChange={set('default_invoice_type')} hint="Decides whether invoices auto-issue or need approval." />
         </FormGrid>
         <Field as="textarea" label="Address" value={f.address || ''} onChange={set('address')} />

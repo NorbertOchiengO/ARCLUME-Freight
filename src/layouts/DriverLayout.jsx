@@ -27,7 +27,7 @@ function useQueueState() {
 }
 
 export default function DriverLayout() {
-  const { profile } = useAuth()
+  const { profile, activeOrgId } = useAuth()
   const { unread } = useNotifications()
   const online = useOnlineStatus()
   const items = useQueueState()
@@ -54,7 +54,7 @@ export default function DriverLayout() {
           {online && <button type="button" onClick={sync} disabled={syncing} className="inline-flex items-center gap-1 font-semibold underline"><RefreshCw size={14} className={syncing ? 'animate-spin' : ''} aria-hidden="true" />Sync now</button>}
         </div>
       )}
-      <main id="main" tabIndex={-1} className="mx-auto max-w-2xl px-4 py-5"><Outlet /></main>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-2xl px-4 py-5"><Outlet key={activeOrgId} /></main>
       <nav aria-label="Driver" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex max-w-2xl">
           {TABS.map(({ to, label, icon: Icon, end }) => (

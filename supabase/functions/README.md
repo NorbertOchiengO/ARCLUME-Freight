@@ -28,7 +28,16 @@ supabase functions deploy invite-user render-document-pdf route-plan
 Never put the service-role key in a `VITE_*` variable or any file under `src/`: it bypasses Row Level Security.
 Add `https://your-domain.example/accept-invite` and `/reset-password` to **Authentication → URL Configuration → Redirect URLs**.
 
-## Temporary password for new accounts
-`invite-user` creates the account immediately (no email link) with the temporary password `Password123!` and marks it `must_change_password`.
-The person is sent to `/change-password` after their first sign-in and cannot use the app until they choose their own password.
-Override the temporary password with `supabase secrets set DEFAULT_INVITE_PASSWORD=...` if you want something different. "Resend invite" resets an unactivated account back to the temporary password.
+## How accounts are created (invite-user)
+`invite-user` uses Supabase's standard invite e-mail (`inviteUserByEmail`). The invitee follows the link, lands on `/accept-invite` and chooses
+their own password. No password is generated, stored or returned by the function or shown in the UI. The invitation's role is recorded server-side
+in `staff_invitations`; `user_metadata` only carries a display name and a `must_change_password` flag that the client clears once the invitee sets a
+password (until then `RequireRole` redirects them to `/change-password`).
+"Resend invite" sends a recovery link (`/reset-password`). **Unverified:** confirm on a real project that this e-mail is delivered to a user who has not yet accepted the original invitation.
+Set `SITE_URL` (secret) and add `/accept-invite` and `/reset-password` to the Auth redirect allow-list, otherwise links will not work.
+
+## Organisations (Phase 1)
+`invite-user` requires `org_id` in the body. The caller's authority comes from `organization_members` (`_shared/auth.ts: requireOrgRole`); a platform admin or that org's Operations Manager may invite dispatcher / finance / driver, only a platform admin may grant Operations Manager. Every `adminClient()` query is filtered by `org_id`. `render-document-pdf` stores `<org_id>/<document_id>/vN.pdf` and reads the company block from `organization_settings`. Redeploy all three functions after this phase: `supabase functions deploy invite-user render-document-pdf route-plan`.
+
+## Regions (Phase 2)
+`render-document-pdf` / `_shared/invoice-pdf.ts` read locale, currency symbol, tax label and eTIMS data from the issued document snapshot (`content.region`, written by the database at issue time), not from constants. Invoices issued before Phase 2 have no `region` block: they render with the ISO currency code and a generic "Tax" label. `invite-user` additionally accepts `licence_endorsements`, `licence_restrictions` and `medical_certificate_expiry` in the driver object. No new secrets or environment variables.

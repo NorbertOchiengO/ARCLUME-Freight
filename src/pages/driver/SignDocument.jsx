@@ -5,6 +5,7 @@ import { perform, newId } from '../../services/offline/driverActions.js'
 import { currentPosition } from '../../services/tracking/gpsTracker.js'
 import { Btn, Modal, SignaturePad } from '../../components/app/index.js'
 import { Checkbox } from '../../components/app/Field.jsx'
+import { ownPath } from '../../services/supabase/helpers.js'
 
 /** Driver signs a document issued by dispatch. Drivers can sign — never create, issue or approve. */
 export default function SignDocument({ doc, onClose, onDone }) {
@@ -20,7 +21,7 @@ export default function SignDocument({ doc, onClose, onDone }) {
       const blob = await pad.current.toBlob()
       if (!blob) return
       const clientId = newId()
-      const path = `${profile.id}/sig-${clientId}.png`
+      const path = ownPath(profile.id, `sig-${clientId}.png`)
       const pos = await currentPosition(4000)
       const r = await perform('driver_sign_document', { p_document: doc.id, p_signer_name: profile.full_name, p_signature_path: path, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_client_id: clientId },
         { label: `Sign ${doc.reference}`, uploads: [{ bucket: 'signatures', path, blob }] })

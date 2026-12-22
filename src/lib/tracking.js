@@ -1,10 +1,11 @@
+import { getRegion } from './region.js'
 import { demoShipments } from '../data/demoShipments.js'
 import { env } from './env.js'
 import { isSupabaseConfigured } from '../services/supabase/client.js'
 import { DEMO_REFERENCE_PATTERN, normaliseReference } from './validation.js'
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const fmt = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+const fmt = (iso) => (iso ? new Date(iso).toLocaleString(getRegion()?.locale || undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 /** Customer-safe RPC payload -> the shape the result panel renders. Only fields the database chose to expose are used. */
 function fromLive(d) {

@@ -1,8 +1,9 @@
-import { from, rpc, unwrap, unwrapWithCount, clean, orSearch, range } from '../supabase/helpers.js'
+import { requireActiveOrg } from '../supabase/activeOrg.js'
+import { from, rpc, unwrap, unwrapWithCount, clean, orSearch, range, fromOrg } from '../supabase/helpers.js'
 import { inviteUser } from '../auth/authService.js'
 
 export async function listDrivers({ search, filter, page = 1, pageSize = 25 } = {}) {
-  let q = from('driver_directory').select('*', { count: 'exact' }).order('full_name', { ascending: true })
+  let q = fromOrg('driver_directory').select('*', { count: 'exact' }).order('full_name', { ascending: true })
   const s = orSearch(['full_name', 'driver_code', 'licence_number', 'email'], search)
   if (s) q = q.or(s)
   const today = new Date().toISOString().slice(0, 10)
@@ -21,8 +22,11 @@ export async function listDrivers({ search, filter, page = 1, pageSize = 25 } = 
   return unwrapWithCount(q.range(a, b))
 }
 
-export const getDriver = (id) => unwrap(from('driver_directory').select('*').eq('id', id).single())
-export const listLicenceCategories = () => unwrap(from('licence_categories').select('*').order('rank'))
+export const getDriver = (id) => unwrap(fromOrg('driver_directory').select('*').eq('id', id).single())
+/** Licence classes of the ACTIVE organisation's region (empty when the region has none defined). */
+export const listLicenceCategories = (regionCode) => (regionCode ? unwrap(from('licence_classes').select('*').eq('region_code', regionCode).order('rank')) : Promise.resolve([]))
+
+const toList = (v) => (Array.isArray(v) ? v : String(v || '').split(',').map((x) => x.trim()).filter(Boolean))
 
 /** Create the driver record, then send the account invitation (Edge Function). */
 export async function createAndInviteDriver(values) {
@@ -33,6 +37,8 @@ export async function createAndInviteDriver(values) {
       years_experience: values.years_experience === '' ? null : Number(values.years_experience), licence_number: values.licence_number,
       licence_category: values.licence_category, licence_expiry: values.licence_expiry, qualifications: values.qualifications || [],
       date_joined: values.date_joined, phone: values.phone,
+      licence_endorsements: toList(values.licence_endorsements), licence_restrictions: toList(values.licence_restrictions),
+      medical_certificate_expiry: values.medical_certificate_expiry || undefined,
     }),
   })
   return res
@@ -43,24 +49,27 @@ export async function updateDriver(id, values) {
     address: values.address, emergency_contact_name: values.emergency_contact_name, emergency_contact_phone: values.emergency_contact_phone,
     years_experience: values.years_experience === '' || values.years_experience == null ? null : Number(values.years_experience),
     licence_number: values.licence_number, licence_category: values.licence_category, licence_expiry: values.licence_expiry,
+    licence_endorsements: toList(values.licence_endorsements), licence_restrictions: toList(values.licence_restrictions),
+    medical_certificate_expiry: values.medical_certificate_expiry || null,
     qualifications: values.qualifications, employment_status: values.employment_status, date_joined: values.date_joined, notes: values.notes,
   })
-  return unwrap(from('drivers').update(patch).eq('id', id).select().single())
+  return unwrap(fromOrg('drivers').update(patch).eq('id', id).select().single())
 }
 
 export async function updateDriverProfile(profileId, { full_name, phone }) {
-  return unwrap(from('profiles').update(clean({ full_name, phone })).eq('id', profileId).select().single())
+  return rpc('update_member_profile', { p_org: requireActiveOrg(), p_profile: profileId, p_full_name: full_name, p_phone: phone ?? null })
 }
-export const setAccountActive = (profileId, is_active) => unwrap(from('profiles').update({ is_active }).eq('id', profileId).select().single())
+// Per-organisation access (organization_members.status), NOT the global account flag.
+export const setAccountActive = (profileId, is_active) => rpc('set_member_status', { p_org: requireActiveOrg(), p_profile: profileId, p_status: is_active ? 'active' : 'revoked' })
 
 /** Assign (or clear) the driver's default vehicle: vehicles.default_driver_id is the single source of truth. */
 export async function assignDefaultVehicle(driverId, vehicleId) {
-  await unwrap(from('vehicles').update({ default_driver_id: null }).eq('default_driver_id', driverId))
-  if (vehicleId) await unwrap(from('vehicles').update({ default_driver_id: driverId }).eq('id', vehicleId))
+  await unwrap(fromOrg('vehicles').update({ default_driver_id: null }).eq('default_driver_id', driverId))
+  if (vehicleId) await unwrap(fromOrg('vehicles').update({ default_driver_id: driverId }).eq('id', vehicleId))
 }
 
 export const driverAssignments = (driverId) =>
-  unwrap(from('assignments').select('*, vehicles(registration_number), routes(name), shipments(id, reference, status, destination_name)').eq('driver_id', driverId).order('scheduled_start', { ascending: false }).limit(50))
-export const driverAttendance = (driverId, limit = 60) => unwrap(from('attendance').select('*').eq('driver_id', driverId).order('work_date', { ascending: false }).limit(limit))
-export const driverIncidents = (driverId) => unwrap(from('incidents').select('*').eq('driver_id', driverId).order('occurred_at', { ascending: false }).limit(50))
-export const driverPerformance = (from_, to, ) => rpc('driver_performance', { p_from: from_, p_to: to })
+  unwrap(fromOrg('assignments').select('*, vehicles(registration_number), routes(name), shipments(id, reference, status, destination_name)').eq('driver_id', driverId).order('scheduled_start', { ascending: false }).limit(50))
+export const driverAttendance = (driverId, limit = 60) => unwrap(fromOrg('attendance').select('*').eq('driver_id', driverId).order('work_date', { ascending: false }).limit(limit))
+export const driverIncidents = (driverId) => unwrap(fromOrg('incidents').select('*').eq('driver_id', driverId).order('occurred_at', { ascending: false }).limit(50))
+export const driverPerformance = (from_, to, ) => rpc('driver_performance', { p_org_id: requireActiveOrg(), p_from: from_, p_to: to })

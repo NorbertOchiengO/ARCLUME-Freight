@@ -1,0 +1,58 @@
+# Phase log
+
+## Phase 0 — static review and hardening
+**Method.** The brief assumes nothing can be executed. In the authoring sandbox I could run a few checks (esbuild parse/bundle, Node tests, a local Postgres 16, no Deno, no `vite build`, no live Supabase). Results are labelled *sandbox-run*; they do not replace your baseline.
+
+### Findings
+| # | File : line | Issue | Status |
+|---|---|---|---|
+| 1 | `supabase/functions/invite-user/index.ts` (whole file; was lines ~12, 41–48, 66) | Fixed shared default password, `email_confirm: true`, password returned to the browser and shown in `Settings.jsx` / `Drivers.jsx`. | **Fixed**: standard `inviteUserByEmail`, no password anywhere; `must_change_password` flag kept. |
+| 2 | `supabase/seed.sql` : 1–20 | Seed ran unconditionally and creates users with a public password. | **Fixed**: refuses unless `arclume.allow_dev_seed = 'on'`; `supabase/tests/run.sh` sets it. *Sandbox-run:* refusal confirmed, full suite still passes. |
+| 3 | `package-lock.json` | Stale lockfile (did not list `@supabase/supabase-js`); `npm ci` would fail. | **Fixed**: removed; `npm install` regenerates it. |
+| 4 | `supabase/functions/invite-user/index.ts` resend branch | `resetPasswordForEmail` for a user who has not accepted the invite: delivery not confirmed. | **Open, unverified** — check C7 in the checklist. |
+| 5 | `supabase/functions/render-document-pdf/index.ts` : ~60 | Unused `caller` variable. | **Fixed** (cosmetic). |
+| 6 | `src/pages/admin/ShipmentNew.jsx` : 42–44 | Shipment, containers and cargo are inserted by separate browser calls: a failure on a later call leaves a shipment without cargo. | **Open**; belongs with the Phase 1 RPC rework (single `create_shipment` RPC). |
+| 7 | `supabase/functions/route-plan/index.ts` | No vehicle parameters sent (not truck-aware). | **Open** (Phase 3c). |
+| 8 | ~24 hits of `GBP` / `en-GB` / `Europe/London` / `VAT` in `src` and migrations | UK hard-coding. | **Open** (Phase 2). |
+| 9 | Import/export check: `esbuild --bundle` over `src/main.jsx` and every page | No unresolved import or missing named export. Only warnings are `import.meta` in IIFE mode (a tooling artefact). | *Sandbox-run*, no action. |
+| 10 | RPC argument names in `src/**` vs `pg_proc` | All match except one false positive (`submit_delivery` takes one jsonb argument `p`). | *Sandbox-run*, no action. |
+| 11 | Edge Functions | Parse with esbuild; imports match `_shared` exports. Not type-checked (no Deno). | **Unverified** — checklist C6. |
+
+Defects found and fixed earlier in this engagement from your reports (not Phase 0 findings, listed for the record): ambiguous `drivers`→`profiles` embeds (12 queries) and invalid `alias:column(...)` embeds (documents, payments, attendance, history); null `cargo_items.category`; delivery note sign button shown before delivery details; invoice drawer showing "Loading…" forever on a load error.
+
+### Changed files
+`supabase/functions/invite-user/index.ts`, `supabase/functions/render-document-pdf/index.ts`, `supabase/functions/README.md`, `supabase/seed.sql`, `supabase/tests/run.sh`, `src/pages/admin/{Settings,Drivers,DriverDetail}.jsx`, `src/pages/auth/SetPassword.jsx`, `src/contexts/ToastContext.jsx`, `README.md`, `package-lock.json` (deleted), `docs/ARCHITECTURE.md`, `docs/PHASE0_CHECKLIST.md`, `docs/PHASE_LOG.md`.
+
+### Assumptions
+- The earlier temporary-password flow (`Password123!`, returned in the response) was added at your request on 18 Dec and is now **removed** per this brief.
+- `must_change_password` is set on invite and cleared by `authService.setPassword`.
+
+### Unverified / for you to run
+Everything in `docs/PHASE0_CHECKLIST.md`.
+
+## Phase 1 — multi-tenancy
+### Step 1 (design only): `docs/adr/0001-multi-tenancy.md`
+Written, **not approved yet**. No migrations or code changed. Needs answers to Q1–Q8 (§15 of the ADR) before step 2.
+Unverified: all counts in the ADR come from the sandbox catalog built from migrations 01–08 (41 tables, 69 public policies, 6 storage policies, 48 definer functions); nothing has run against a live Supabase project.
+
+### Step 2 (implementation) — Phase 1
+**Migrations (new files only; 0001–0008 untouched):** `…0009_organizations`, `…0010_org_id_columns`, `…0011_org_constraints`, `…0012_org_rls_storage`, `…0013_org_rpcs`. `…0014_carrier_owner` deliberately **not written** (Q4, deferred).
+**Rollback:** 0009–0010 are additive (drop the added tables/columns, see headers). From 0011 on (constraints, policies, RPC patches, `system_settings` drop) **restore the pre-migration backup**; there is no safe down-script. Back up before touching real data.
+**Seed:** two orgs (`ARF`, `RVH`), users in each, `dispatch@arclume.test` is dispatcher in both.
+**Tests (sandbox-run, not on your machine):** `bash supabase/tests/run.sh` → workflows 138/138, isolation 188/188; mutation checks (weakened policy, removed composite FK) were caught.
+**Frontend (written; esbuild bundle of `src/main.jsx` resolves with no errors, `npm test` 15/15 in sandbox; `npm run build` NOT run here — no node_modules/network):** active-org store, `fromOrg`, org switcher, keyed outlets, members + organisations UI in Settings, realtime `org_id` filters, org-scoped offline cache key, `?carrier=` on the public quote form, org-prefixed storage paths.
+**Edge Functions (written; parse-checked with esbuild only, not type-checked, not deployed):** `invite-user` (org_id, `requireOrgRole`, existing accounts added via RPC), `render-document-pdf` (org path, org settings), `route-plan` (membership check).
+**Unverified:** live Supabase project, `supabase db push`, invite e-mail flow, org policy performance at volume, Storage objects under old unprefixed paths become unreadable (clean break).
+
+## Phase 2 — region profiles
+### Step 1 (design only): `docs/adr/0002-region-profiles.md`
+Written, **not approved yet**. No code or migrations changed. Official Kenyan licence text (Kenya Law) could not be fetched (empty content/PDF failure), so no Kenyan class set is treated as fact. KRA VAT FAQ and eTIMS page were read (findings in the ADR §6). Needs answers to Q1–Q9 (§9).
+
+### Step 2 (implementation) — Phase 2
+**Migrations (new files only):** `…0015_region_profiles`, `…0016_invoice_line_tax`, `…0017_licence_classes_fields`, `…0018_compliance_requirements`, `…0019_drop_licence_categories`.
+**Rollback:** 0015/0016/0017 additive parts: drop the added columns/tables/triggers (headers list them); anything that replaced a function or constraint (0016 recalc, 0017 constraints/views, 0018 `check_assignment`, 0019 table drop) needs the pre-migration backup. Take a backup first.
+**Seed:** orgs `KEN` (region KE) and `USA` (region US) with ops manager, driver and vehicle each (+ `finance.ken@`), plus the existing ARF/RVH. All demo, password `Password123!`, guarded by the dev flag.
+**Tests (sandbox-run, not on your machine):** `bash supabase/tests/run.sh`: workflows 138/138 (unchanged tests), isolation 188/188, **regions 93/93 (new)**. `npm test` 29/29 (new `units.test.js`, `format.test.js`). esbuild bundle of `src/main.jsx` and parse of the four Edge Function sources: no errors. `npm run build` NOT run (no node_modules / network).
+**Frontend:** `lib/region.js`, `lib/units.js`, `hooks/useRegion.js`, `hooks/useRequirements.js`, `services/regions/regionService.js`, `UnitField`, `LicenceClassField`; `format.js` region-aware; forms for vehicles, drivers, shipments, journey, expenses; invoice form (tax code per line, region tax label), invoice detail (eTIMS record form, tax column), Settings → Regions (platform admin), organisation region selector.
+**Edge Functions:** `_shared/invoice-pdf.ts` takes locale, currency symbol, tax label and eTIMS data from the issued snapshot; `invite-user` accepts the new driver fields. Written, parse-checked only, not deployed or type-checked.
+**Unverified:** every seeded region value (see Gate 2 list), the unofficial US/GB licence class sets, Kenyan classes (none seeded), live Supabase, PDF output visually, Intl output for `en-KE` on your browsers.

@@ -8,15 +8,16 @@ const NAVY = rgb(0.078, 0.149, 0.239); const ORANGE = rgb(0.949, 0.42, 0.11); co
 const INK = rgb(0.1, 0.12, 0.16); const GREY = rgb(0.4, 0.45, 0.52); const PANEL = rgb(0.945, 0.953, 0.97); const LINE = rgb(0.86, 0.88, 0.92); const WHITE = rgb(1, 1, 1)
 const W = 595.28; const H = 841.89; const M = 40; const FOOT = 74
 
-const SYMBOL: Record<string, string> = { GBP: '£', EUR: '€', USD: '$' }
 const clean = (s: unknown) => String(s ?? '').replace(/[^\x20-\x7E -ÿ£€]/g, '?')
-const money = (n: unknown, cur: string) => `${SYMBOL[cur] ?? `${cur} `}${Number(n ?? 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const day = (s: unknown) => { if (!s) return '—'; const d = new Date(String(s)); return isNaN(+d) ? String(s) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) }
-
 // deno-lint-ignore no-explicit-any
 export async function renderInvoice(pdf: PDFDocument, content: any, meta: { reference: string; version: number; hash: string }) {
   const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  const inv = content.invoice ?? {}; const cust = content.customer ?? {}; const co = content.company ?? {}; const cur = inv.currency ?? 'GBP'
+  const inv = content.invoice ?? {}; const cust = content.customer ?? {}; const co = content.company ?? {}; const cur = String(inv.currency ?? '')
+  // Locale, currency symbol and tax label come from the organisation's region, captured in the issued snapshot (content.region).
+  // An invoice keeps the currency it was issued in: the region's symbol is used only when it is that currency, else the ISO code.
+  const reg = content.region ?? {}; const loc = reg.locale ?? 'en'; const taxName = String(reg.tax_label ?? 'Tax')
+  const money = (n: unknown, c: string) => `${reg.currency_code === c && reg.currency_symbol ? reg.currency_symbol : `${c} `}${Number(n ?? 0).toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const day = (s: unknown) => { if (!s) return '—'; const d = new Date(String(s)); return isNaN(+d) ? String(s) : d.toLocaleDateString(loc, { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) }
   const logo = await pdf.embedPng(Uint8Array.from(atob(LOGO_PNG_BASE64), (c) => c.charCodeAt(0)))
   let page!: PDFPage; let y = 0
 
@@ -71,7 +72,7 @@ export async function renderInvoice(pdf: PDFDocument, content: any, meta: { refe
   head()
   const items = (content.items ?? []) as Array<Record<string, unknown>>
   items.forEach((it, i) => {
-    const lines = wrap(String(it.description ?? ''), 9, cQty - cDesc - 50, font); const rh = Math.max(26, lines.length * 12 + 14)
+    const lines = wrap(`${String(it.description ?? '')}${it.tax_code && it.tax_code !== 'standard' ? ` (${String(it.tax_code).replace(/_/g, '-')})` : ''}`, 9, cQty - cDesc - 50, font); const rh = Math.max(26, lines.length * 12 + 14)
     if (y - rh < FOOT + 40) { newPage(); head() }
     if (i % 2 === 1) page.drawRectangle({ x: M, y: y - rh, width: W - 2 * M, height: rh, color: PANEL })
     lines.forEach((l, k) => text(l, cDesc, y - 17 - k * 12, 9, font, INK))
@@ -86,14 +87,20 @@ export async function renderInvoice(pdf: PDFDocument, content: any, meta: { refe
   const tw = 230; const tx = W - M - tw; const top = y
   page.drawRectangle({ x: tx, y: top - 56, width: tw, height: 56, color: PANEL })
   text('Subtotal', tx + 14, top - 20, 9.5, font, INK); right(money(inv.subtotal, cur), tx + tw - 14, top - 20, 9.5)
-  text(`VAT (${Number(inv.vat_rate ?? 0)}%)`, tx + 14, top - 40, 9.5, font, INK); right(money(inv.vat_amount, cur), tx + tw - 14, top - 40, 9.5)
+  text(`${taxName} (${Number(inv.vat_rate ?? 0)}% on standard-rated lines)`, tx + 14, top - 40, 9.5, font, INK); right(money(inv.vat_amount, cur), tx + tw - 14, top - 40, 9.5)
   page.drawRectangle({ x: tx, y: top - 92, width: 90, height: 36, color: NAVY }); page.drawRectangle({ x: tx + 90, y: top - 92, width: tw - 90, height: 36, color: ORANGE })
   text('Total', tx + 14, top - 79, 13, bold, WHITE); right(money(inv.total, cur), tx + tw - 14, top - 79, 14, bold, WHITE)
   const nw = tx - M - 16
   page.drawRectangle({ x: M, y: top - 92, width: nw, height: 92, color: PANEL })
   text('A note from us', M + 14, top - 22, 10.5, bold, ORANGE)
   para(inv.notes ? String(inv.notes) : `Thank you for choosing ${co.name ?? 'ARCLUME Freight'}. We appreciate your business and look forward to working with you again.`, M + 14, top - 38, nw - 28, 8.5, font, INK)
-  y = top - 92 - 28
+  if (reg.etims && (inv.etims_invoice_no || inv.etims_qr_data)) {
+    // Recorded by a person from KRA's system; ARCLUME does not generate or verify these values.
+    let ey = top - 92 - 18; text('KRA eTIMS', M, ey, 9.5, bold, NAVY); ey -= 13
+    if (inv.etims_invoice_no) { text(`Invoice no: ${String(inv.etims_invoice_no)}`, M, ey, 8.5, font, INK); ey -= 12 }
+    if (inv.etims_qr_data) ey = para(`Verification data: ${String(inv.etims_qr_data)}`, M, ey, W - 2 * M, 8, font, INK)
+    y = Math.min(ey, top - 92) - 20
+  } else y = top - 92 - 28
 
   // payment + terms ---------------------------------------------------------
   if (y - 120 < FOOT + 30) newPage()

@@ -4,61 +4,7 @@
 -- Every assertion prints PASS/FAIL; the script ends with a summary and exits non-zero on failure.
 -- ============================================================================
 \set ON_ERROR_STOP off
-\pset pager off
-set client_min_messages = notice;
-drop schema if exists t cascade;
-create schema t;
-create table t.results (label text, ok boolean);
-grant usage on schema t to public;
-grant all on t.results to public;
-
-create function t.login(p_email text) returns void language plpgsql as $$
-begin
-  execute 'reset role';
-  perform set_config('request.jwt.claim.sub', coalesce((select id::text from public.profiles where email = p_email), ''), false);
-  execute 'set role authenticated';
-end $$;
-create function t.anon() returns void language plpgsql as $$
-begin execute 'reset role'; perform set_config('request.jwt.claim.sub', '', false); execute 'set role anon'; end $$;
-create function t.root() returns void language plpgsql as $$ begin execute 'reset role'; end $$;
-create function t.ok(p_label text, p_cond boolean) returns void language plpgsql as $$
-begin
-  insert into t.results values (p_label, coalesce(p_cond, false));
-  raise notice '% %', case when coalesce(p_cond, false) then 'PASS ' else 'FAIL ' end, p_label;
-end $$;
-create function t.fails(p_label text, p_stmt text) returns void language plpgsql as $$
-begin
-  begin
-    execute p_stmt;
-    insert into t.results values (p_label, false); raise notice 'FAIL  % (statement succeeded but should have been refused)', p_label;
-  exception when others then
-    insert into t.results values (p_label, true); raise notice 'PASS  % [%]', p_label, left(sqlerrm, 100);
-  end;
-end $$;
-create function t.noeffect(p_label text, p_stmt text) returns void language plpgsql as $$
-declare n int;
-begin
-  begin
-    execute p_stmt; get diagnostics n = row_count;
-    insert into t.results values (p_label, n = 0); raise notice '% % (rows affected: %)', case when n = 0 then 'PASS ' else 'FAIL ' end, p_label, n;
-  exception when others then
-    insert into t.results values (p_label, true); raise notice 'PASS  % [%]', p_label, left(sqlerrm, 100);
-  end;
-end $$;
-create function t.affects1(p_label text, p_stmt text) returns void language plpgsql as $$
-declare n int;
-begin
-  execute p_stmt; get diagnostics n = row_count;
-  insert into t.results values (p_label, n = 1); raise notice '% % (rows affected: %)', case when n = 1 then 'PASS ' else 'FAIL ' end, p_label, n;
-exception when others then insert into t.results values (p_label, false); raise notice 'FAIL  % [%]', p_label, sqlerrm;
-end $$;
-create function t.succeeds(p_label text, p_stmt text) returns void language plpgsql as $$
-begin
-  execute p_stmt; insert into t.results values (p_label, true); raise notice 'PASS  %', p_label;
-exception when others then insert into t.results values (p_label, false); raise notice 'FAIL  % [%]', p_label, sqlerrm;
-end $$;
-create function t.uid(p_email text) returns uuid language sql stable security definer as $$ select id from public.profiles where email = p_email $$;
-grant execute on all functions in schema t to public;
+\ir helpers.sql
 
 -- Helper: run the full operational flow for one shipment (assign -> dispatch -> deliver)
 create function t.flow(p_ship uuid, p_driver_email text, p_driver uuid, p_vehicle uuid, p_start timestamptz, p_qty int, p_finish boolean default true) returns uuid
@@ -71,7 +17,7 @@ begin
   select id into v_trip from public.trips where assignment_id = v_asg;
   perform t.login(p_driver_email);
   perform public.acknowledge_cargo(v_asg, 'All present', null);
-  perform public.driver_sign_document(v_dsp, 'Test Driver', v_uid || '/sig-dsp-' || v_dsp || '.png', 53.48, -2.24, gen_random_uuid());
+  perform public.driver_sign_document(v_dsp, 'Test Driver', app.my_driver_org() || '/' || auth.uid() || '/sig-dsp-' || v_dsp || '.png', 53.48, -2.24, gen_random_uuid());
   perform t.login('dispatch@arclume.test');
   perform public.update_dispatch_checklist(v_dsp, '{"cargo_loaded":true,"seals_verified":true,"vehicle_inspected":true,"paperwork_attached":true}');
   perform public.approve_document(v_dsp, 'Approved');
@@ -83,9 +29,9 @@ begin
   select document_id into v_dnote from public.delivery_notes where shipment_id = p_ship;
   perform public.submit_delivery(jsonb_build_object('trip_id', v_trip, 'shipment_id', p_ship, 'outcome', 'delivered', 'delivered_quantity', p_qty,
       'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'recipient_phone', '+44 121 555 0000', 'cargo_condition', 'good',
-      'recipient_signature_path', v_uid || '/recipient-' || p_ship || '.png', 'evidence_paths', jsonb_build_array(v_uid || '/photo1.jpg'),
+      'recipient_signature_path', app.my_driver_org() || '/' || v_uid || '/recipient-' || p_ship || '.png', 'evidence_paths', jsonb_build_array(app.my_driver_org() || '/' || v_uid || '/photo1.jpg'),
       'client_submission_id', gen_random_uuid()));
-  perform public.driver_sign_document(v_dnote, 'Test Driver', v_uid || '/sig-del-' || v_dnote || '.png', 52.48, -1.89, gen_random_uuid());
+  perform public.driver_sign_document(v_dnote, 'Test Driver', app.my_driver_org() || '/' || auth.uid() || '/sig-del-' || v_dnote || '.png', 52.48, -1.89, gen_random_uuid());
   perform public.end_trip(v_trip, 1130, 52.48, -1.89, 'Done');
   perform t.login('dispatch@arclume.test');
   perform public.approve_document(v_dnote, 'Delivery verified');
@@ -105,7 +51,7 @@ select t.ok('driver cannot see audit log', (select count(*) = 0 from public.audi
 select t.ok('driver cannot see other drivers', (select count(*) = 1 from public.drivers));
 select t.ok('driver sees only own default vehicle (no assignments yet)', (select count(*) = 1 from public.vehicles));
 select t.ok('driver cannot read shipment secrets', (select count(*) = 0 from public.shipment_secrets));
-select t.fails('driver cannot call admin dashboard', $$select public.admin_dashboard()$$);
+select t.fails('driver cannot call admin dashboard', $$select public.admin_dashboard((select id from public.organizations where code = 'ARF'))$$);
 select t.fails('driver cannot create assignments', $$select public.create_assignment(null, null, now(), now() + interval '1 h', array[]::uuid[])$$);
 select t.fails('driver cannot approve documents', $$select public.approve_document(gen_random_uuid())$$);
 select t.fails('driver cannot issue/approve invoices', $$select public.approve_invoice(gen_random_uuid())$$);
@@ -117,7 +63,7 @@ select t.ok('driver sees only their own profile', (select count(*) = 1 from publ
 
 select t.anon();
 select t.fails('anon cannot read shipments', $$select count(*) from public.shipments$$);
-select t.fails('anon cannot call admin RPCs', $$select public.admin_dashboard()$$);
+select t.fails('anon cannot call admin RPCs', $$select public.admin_dashboard((select id from public.organizations where code = 'ARF'))$$);
 select t.fails('anon cannot read profiles', $$select count(*) from public.profiles$$);
 
 select t.root();
@@ -130,14 +76,14 @@ select t.ok('self-signup cannot grant a role through user metadata', (select rol
 select t.login('ops@arclume.test');
 select t.ok('owned vehicle auto-assigned an asset serial (seeded)', (select bool_and(asset_serial_no ~ '^ARF-AST-\d{4}$') from public.vehicles where ownership_type = 'owned'));
 select t.ok('hired vehicles have no asset serial', (select bool_and(asset_serial_no is null) from public.vehicles where ownership_type = 'hired'));
-select public.register_vehicle(jsonb_build_object('registration_number', 'ow99 new', 'make', 'MAN', 'model', 'TGL', 'vehicle_type', 'box_truck', 'ownership_type', 'owned', 'max_payload_kg', 7000, 'required_licence_category', 'C1')) as newveh \gset
+select public.register_vehicle(jsonb_build_object('org_id', (select id from public.organizations where code = 'ARF'), 'registration_number', 'ow99 new', 'make', 'MAN', 'model', 'TGL', 'vehicle_type', 'box_truck', 'ownership_type', 'owned', 'max_payload_kg', 7000, 'required_licence_category', 'C1')) as newveh \gset
 select t.ok('register owned vehicle via RPC creates a system asset serial', (select asset_serial_no ~ '^ARF-AST-\d{4}$' and registration_number = 'OW99 NEW' from public.vehicles where id = :'newveh'));
 select t.fails('duplicate registration rejected across ownership types (case/space insensitive)', $$select public.register_vehicle(jsonb_build_object(
-  'registration_number', 'ow-99 NEW', 'make', 'X', 'model', 'Y', 'vehicle_type', 'van', 'ownership_type', 'hired', 'max_payload_kg', 1000),
+  'org_id', (select id from public.organizations where code = 'ARF'), 'registration_number', 'ow-99 NEW', 'make', 'X', 'model', 'Y', 'vehicle_type', 'van', 'ownership_type', 'hired', 'max_payload_kg', 1000),
   jsonb_build_object('supplier_name', 'S', 'hire_start', current_date))$$);
 select t.fails('hired vehicle without supplier rejected', $$select public.register_vehicle(jsonb_build_object(
-  'registration_number', 'HI11 AAA', 'make', 'X', 'model', 'Y', 'vehicle_type', 'van', 'ownership_type', 'hired', 'max_payload_kg', 1000))$$);
-select public.register_vehicle(jsonb_build_object('registration_number', 'HI12 BBB', 'make', 'X', 'model', 'Y', 'vehicle_type', 'van', 'ownership_type', 'hired', 'max_payload_kg', 1000),
+  'org_id', (select id from public.organizations where code = 'ARF'), 'registration_number', 'HI11 AAA', 'make', 'X', 'model', 'Y', 'vehicle_type', 'van', 'ownership_type', 'hired', 'max_payload_kg', 1000))$$);
+select public.register_vehicle(jsonb_build_object('org_id', (select id from public.organizations where code = 'ARF'), 'registration_number', 'HI12 BBB', 'make', 'X', 'model', 'Y', 'vehicle_type', 'van', 'ownership_type', 'hired', 'max_payload_kg', 1000),
     jsonb_build_object('supplier_name', 'Acme Hire', 'supplier_vehicle_ref', 'AC-1', 'hire_start', current_date, 'hire_charge', 100)) as hiredveh \gset
 select t.ok('register hired vehicle records supplier + agreement and NO asset serial', (select v.asset_serial_no is null and h.supplier_name = 'Acme Hire' and h.supplier_vehicle_ref = 'AC-1'
    from public.vehicles v join public.vehicle_hire_agreements h on h.vehicle_id = v.id where v.id = :'hiredveh'));
@@ -176,8 +122,8 @@ select t.ok('driver bundle contains the assignment & cargo', (select jsonb_array
 select t.fails('driver cannot start journey before dispatch is confirmed', format($$select public.start_trip((select id from public.trips where assignment_id = %L))$$, :'asg'));
 select public.acknowledge_cargo(:'asg', 'Counted and inspected', null) is not null as acked \gset
 select t.fails('driver cannot sign with a path in someone else''s folder', format($$select public.driver_sign_document(%L, 'John', %L)$$, :'dsp', 'other-user/sig.png'));
-select public.driver_sign_document(:'dsp', 'John Mwangi', auth.uid() || '/sig.png', 53.48, -2.24, '11111111-1111-4111-8111-111111111111') as sig \gset
-select t.ok('signature is idempotent for offline replays', public.driver_sign_document(:'dsp', 'John Mwangi', auth.uid() || '/sig.png', 53.48, -2.24, '11111111-1111-4111-8111-111111111111') = :'sig'::uuid);
+select public.driver_sign_document(:'dsp', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig.png', 53.48, -2.24, '11111111-1111-4111-8111-111111111111') as sig \gset
+select t.ok('signature is idempotent for offline replays', public.driver_sign_document(:'dsp', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig.png', 53.48, -2.24, '11111111-1111-4111-8111-111111111111') = :'sig'::uuid);
 select t.ok('dispatch note moves to submitted after signature', (select status = 'submitted' from public.documents where id = :'dsp'));
 select t.fails('driver cannot alter document content', $$update public.documents set content = '{}'$$);
 select t.fails('driver cannot delete signatures', $$delete from public.document_signatures$$);
@@ -222,22 +168,22 @@ select t.fails('cannot complete without delivery confirmation', $$select public.
 \echo '=== WORKFLOW B: delivery, review, invoicing ==='
 select t.login('john.mwangi@arclume.test');
 select id as trip from public.trips where assignment_id = :'asg' \gset
-select t.fails('delivery cannot be submitted before arrival is recorded', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 20, 'recipient_name', 'X', 'recipient_signature_path', auth.uid() || '/r.png'))$$, :'trip'));
+select t.fails('delivery cannot be submitted before arrival is recorded', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 20, 'recipient_name', 'X', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/r.png'))$$, :'trip'));
 select public.record_arrival(:'trip', 'a0000000-0000-4000-8000-000000000001', 52.48, -1.89, 8, null, gen_random_uuid());
 select t.ok('arrival recorded', (select status = 'arrived' from public.shipments where id = 'a0000000-0000-4000-8000-000000000001'));
 select document_id as dnote from public.delivery_notes where shipment_id = 'a0000000-0000-4000-8000-000000000001' \gset
-select t.fails('delivery note cannot be signed before details are submitted', format($$select public.driver_sign_document(%L, 'John', auth.uid() || '/d.png')$$, :'dnote'));
-select t.fails('full delivery with rejected quantity is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 18, 'rejected_quantity', 2, 'recipient_name', 'X', 'recipient_signature_path', auth.uid() || '/r.png'))$$, :'trip'));
+select t.fails('delivery note cannot be signed before details are submitted', format($$select public.driver_sign_document(%L, 'John', app.my_driver_org() || '/' || auth.uid() || '/d.png')$$, :'dnote'));
+select t.fails('full delivery with rejected quantity is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 18, 'rejected_quantity', 2, 'recipient_name', 'X', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/r.png'))$$, :'trip'));
 select t.fails('delivery without recipient acknowledgement is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 20, 'recipient_name', 'X'))$$, :'trip'));
 select t.fails('wrong verification code is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 20, 'recipient_name', 'X', 'verification_code', '000000x'))$$, :'trip'));
 select public.submit_delivery(jsonb_build_object('trip_id', :'trip'::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0,
-   'recipient_name', 'R. Receiver', 'recipient_phone', '+44 121 555 0000', 'cargo_condition', 'good', 'recipient_signature_path', auth.uid() || '/recipient.png',
-   'evidence_paths', jsonb_build_array(auth.uid() || '/photo.jpg', 'someone-else/photo.jpg'), 'client_submission_id', '22222222-2222-4222-8222-222222222222'::uuid)) as ds \gset
+   'recipient_name', 'R. Receiver', 'recipient_phone', '+44 121 555 0000', 'cargo_condition', 'good', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/recipient.png',
+   'evidence_paths', jsonb_build_array(app.my_driver_org() || '/' || auth.uid() || '/photo.jpg', 'someone-else/photo.jpg'), 'client_submission_id', '22222222-2222-4222-8222-222222222222'::uuid)) as ds \gset
 select t.ok('foreign-folder evidence paths are discarded', (select cardinality(evidence_paths) = 1 from public.delivery_notes where document_id = :'dnote'));
 select t.ok('delivery submission is idempotent', (select public.submit_delivery(jsonb_build_object('trip_id', :'trip'::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20,
-   'recipient_name', 'R. Receiver', 'recipient_signature_path', auth.uid() || '/recipient.png', 'client_submission_id', '22222222-2222-4222-8222-222222222222'::uuid)) = :'dnote'::uuid));
+   'recipient_name', 'R. Receiver', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/recipient.png', 'client_submission_id', '22222222-2222-4222-8222-222222222222'::uuid)) = :'dnote'::uuid));
 select t.ok('a new document version captured the delivery details', (select current_version >= 2 and content #>> '{delivery,recipient_name}' = 'R. Receiver' from public.documents where id = :'dnote'));
-select public.driver_sign_document(:'dnote', 'John Mwangi', auth.uid() || '/sig2.png', 52.48, -1.89, gen_random_uuid());
+select public.driver_sign_document(:'dnote', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig2.png', 52.48, -1.89, gen_random_uuid());
 select public.end_trip(:'trip', 184380, 52.48, -1.89, 'Delivered');
 select t.ok('trip completed and vehicle released', (select t.status = 'completed' and v.availability_status = 'available' and v.current_mileage_km = 184380 from public.trips t join public.vehicles v on v.id = t.vehicle_id where t.id = :'trip'));
 select t.ok('driver signature is bound to the exact version hash', (select count(*) = 1 from public.document_signatures s join public.document_versions v on v.id = s.version_id
@@ -287,7 +233,7 @@ select t.flow('a0000000-0000-4000-8000-000000000003', 'amina.okoye@arclume.test'
 select t.ok('small_job invoice (£320 net) within the £500 cap is auto-issued', (select status = 'issued' and approval_mode = 'auto' from public.invoices where shipment_id = 'a0000000-0000-4000-8000-000000000003'));
 select t.root();
 update public.shipments set quoted_amount = 0 where id = 'a0000000-0000-4000-8000-000000000004';
-select t.ok('configurable thresholds live in data, not code', (select auto_issue_max_amount = 500 from public.invoice_approval_rules where invoice_type = 'small_job'));
+select t.ok('configurable thresholds live in data, not code', (select auto_issue_max_amount = 500 from public.invoice_approval_rules where invoice_type = 'small_job' and org_id = (select id from public.organizations where code = 'ARF')));
 
 \echo '=== AUDIT, APPEND-ONLY, CORRECTIONS ==='
 select t.login('ops@arclume.test');
@@ -334,13 +280,13 @@ select t.ok('legacy demo reference is not a real record', (public.public_track_s
 
 \echo '=== PERFORMANCE & DASHBOARD ARE DATABASE-DRIVEN ==='
 select t.login('ops@arclume.test');
-select t.ok('dashboard computed from records', (select (public.admin_dashboard() #>> '{shipments,total}')::int = 4 and (public.admin_dashboard() #>> '{vehicles,owned}')::int >= 3));
-select t.ok('driver performance only counts delivered work', (select deliveries = 2 and successful = 2 from public.driver_performance(current_date - 30, current_date + 30) where driver_code = 'ARF-DRV-0001') is not false);
-select t.ok('drivers without deliveries have no invented score', (select on_time_pct is null and not rankable from public.driver_performance(current_date - 30, current_date + 30) where driver_code = 'ARF-DRV-0004'));
+select t.ok('dashboard computed from records', (select (public.admin_dashboard((select id from public.organizations where code = 'ARF')) #>> '{shipments,total}')::int = 4 and (public.admin_dashboard((select id from public.organizations where code = 'ARF')) #>> '{vehicles,owned}')::int >= 3));
+select t.ok('driver performance only counts delivered work', (select deliveries = 2 and successful = 2 from public.driver_performance((select id from public.organizations where code = 'ARF'), current_date - 30, current_date + 30) where driver_code = 'ARF-DRV-0001') is not false);
+select t.ok('drivers without deliveries have no invented score', (select on_time_pct is null and not rankable from public.driver_performance((select id from public.organizations where code = 'ARF'), current_date - 30, current_date + 30) where driver_code = 'ARF-DRV-0004'));
 select t.login('finance@arclume.test');
-select t.ok('finance sees finance dashboard, outstanding computed', (public.admin_dashboard() #>> '{finance,outstanding_amount}') is not null);
+select t.ok('finance sees finance dashboard, outstanding computed', (public.admin_dashboard((select id from public.organizations where code = 'ARF')) #>> '{finance,outstanding_amount}') is not null);
 select t.login('dispatch@arclume.test');
-select t.ok('dispatcher dashboard hides finance block', (public.admin_dashboard() -> 'finance') = 'null'::jsonb or (public.admin_dashboard() -> 'finance') is null);
+select t.ok('dispatcher dashboard hides finance block', (public.admin_dashboard((select id from public.organizations where code = 'ARF')) -> 'finance') = 'null'::jsonb or (public.admin_dashboard((select id from public.organizations where code = 'ARF')) -> 'finance') is null);
 
 select t.root();
 \echo ''

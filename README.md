@@ -47,7 +47,7 @@ Without Supabase variables the public site still works (demo tracking and a demo
    ```
 7. Realtime is enabled for the needed tables by the migrations; Storage buckets and their policies are created by migration 08.
 8. **Demo data (development only):** `supabase/seed.sql` creates demo staff/drivers with the password `Password123!`
-   (`admin@`, `ops@`, `dispatch@`, `finance@arclume.test`, drivers `john.mwangi@…`). **Never run the seed on production.**
+   (`admin@`, `ops@`, `dispatch@`, `finance@arclume.test`, drivers `john.mwangi@…`). **Never run the seed on production.** The file refuses to run unless the session sets `arclume.allow_dev_seed = 'on'` (see its header); use a throwaway database or Supabase project only.
 
 ### Environment variables (browser — public by design)
 
@@ -71,6 +71,9 @@ The service-role key exists only inside Edge Functions (injected by Supabase) an
 - **Invoices:** per-type rules (`Finance → Approval rules`): auto-issue, auto-issue up to a cap, or approval required.
 - **Reports:** computed from live records; driver on-time figures exclude delays with an external documented cause and are only shown after a
   minimum number of trips. There are no synthetic scores or sample statistics.
+
+## Regions (Kenya, US, UK)
+Each organisation belongs to a region profile that supplies currency, locale, distance/weight units, tax label and rate, licence classes, compliance requirements and feature flags. Platform admins edit them under **Settings → Regions**. **Everything seeded there is unverified** until you confirm it: Kenyan licence classes are deliberately empty (no official source could be read), the UK/US class sets and the US medical-certificate rule come from the project brief, and Kenya VAT treatment of each freight service is not preset. Stored values stay metric. Kenya e-invoicing: eTIMS invoice number and QR data are recorded by hand (no KRA integration). See `docs/adr/0002-region-profiles.md`.
 
 ## Honest limitations
 

@@ -9,16 +9,20 @@ import { listVehicles, registerVehicle } from '../../services/vehicles/vehiclesS
 import { listLicenceCategories } from '../../services/drivers/driversService.js'
 import { fmtDate, fmtKg } from '../../lib/format.js'
 import { VEHICLE_STATUS } from '../../lib/status.js'
-import { Alert, Badge, Btn, Chips, DataTable, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge } from '../../components/app/index.js'
+import { listEquipmentTypes } from '../../services/regions/regionService.js'
+import { useRegion } from '../../hooks/useRegion.js'
+import { Alert, Badge, Btn, Checkbox, Chips, DataTable, EmptyState, Field, FormGrid, Modal, PageHeader, SearchInput, StatusBadge, UnitField } from '../../components/app/index.js'
 
 const FILTERS = [['', 'All'], ['owned', 'Owned'], ['hired', 'Hired'], ['available', 'Available'], ['in_use', 'In use'], ['maintenance', 'Maintenance'], ['compliance', 'Compliance issues']]
-const TYPES = ['van', 'pickup', 'box_truck', 'rigid_truck', 'tractor_unit', 'flatbed', 'container_trailer', 'refrigerated', 'tanker', 'other']
+const TYPES = ['van', 'pickup', 'box_truck', 'rigid_truck', 'tractor_unit', 'flatbed', 'container_trailer', 'refrigerated', 'tanker', 'other', 'dry_van', 'reefer', 'step_deck', 'lowboy', 'car_hauler']
 const PAGE = 25
 
 function RegisterModal({ onClose, onDone }) {
-  const { data: cats } = useQuery(() => listLicenceCategories(), [])
+  const { region } = useRegion()
+  const { data: cats } = useQuery(() => listLicenceCategories(region?.code), [region?.code])
+  const { data: equip } = useQuery(() => listEquipmentTypes(), [])
   const { busy, run } = useAction()
-  const [v, setV] = useState({ ownership_type: 'owned', registration_number: '', make: '', model: '', vehicle_type: 'rigid_truck', required_licence_category: 'C', max_payload_kg: '', capacity_cbm: '', fuel_type: 'diesel',
+  const [v, setV] = useState({ ownership_type: 'owned', registration_number: '', make: '', model: '', vehicle_type: 'rigid_truck', required_licence_category: '', vin: '', plate_country: '', gvwr_kg: '', axle_count: '', height_m: '', hazmat: false, equipment_type: '', max_payload_kg: '', capacity_cbm: '', fuel_type: 'diesel',
     current_mileage_km: '', insurance_provider: '', insurance_policy_no: '', insurance_expiry: '', inspection_expiry: '', acquisition_date: '', acquisition_cost: '', ownership_doc_ref: '', notes: '' })
   const [h, setH] = useState({ supplier_name: '', supplier_contact: '', supplier_phone: '', supplier_vehicle_ref: '', agreement_ref: '', hire_start: '', hire_end: '', hire_charge: '', charge_period: 'day', terms: '' })
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }))
@@ -51,11 +55,20 @@ function RegisterModal({ onClose, onDone }) {
           <Field as="select" label="Vehicle type" value={v.vehicle_type} onChange={set('vehicle_type')} options={TYPES.map((t) => ({ value: t, label: t.replace(/_/g, ' ') }))} />
           <Field label="Make" required value={v.make} onChange={set('make')} />
           <Field label="Model" required value={v.model} onChange={set('model')} />
-          <Field label="Max payload (kg)" type="number" min="1" required value={v.max_payload_kg} onChange={set('max_payload_kg')} />
+          <UnitField kind="weight" label="Max payload" min="1" required value={v.max_payload_kg} onChange={(x) => setV((y) => ({ ...y, max_payload_kg: x }))} />
           <Field label="Capacity (m³)" type="number" min="0" step="0.1" value={v.capacity_cbm} onChange={set('capacity_cbm')} />
-          <Field as="select" label="Licence category required" value={v.required_licence_category} onChange={set('required_licence_category')} options={(cats || [{ code: 'C' }]).map((c) => ({ value: c.code, label: `${c.code}${c.description ? ` — ${c.description}` : ''}` }))} />
+          {(cats || []).length > 0
+            ? <Field as="select" label="Licence class required" placeholder="None" value={v.required_licence_category} onChange={set('required_licence_category')} options={cats.map((c) => ({ value: c.code, label: `${c.code} — ${c.description}${c.verified ? '' : ' (unverified)'}` }))} />
+            : <Field label="Licence class required" value={v.required_licence_category} onChange={set('required_licence_category')} hint="No classes are defined for this region yet, so dispatch cannot compare it with the driver's class." />}
           <Field as="select" label="Fuel" value={v.fuel_type} onChange={set('fuel_type')} options={['diesel', 'petrol', 'electric', 'hybrid', 'lpg', 'other']} />
-          <Field label="Current mileage (km)" type="number" min="0" value={v.current_mileage_km} onChange={set('current_mileage_km')} />
+          <UnitField kind="distance" label="Current mileage" min="0" value={v.current_mileage_km} onChange={(x) => setV((y) => ({ ...y, current_mileage_km: x }))} />
+          <Field label="VIN" value={v.vin} onChange={set('vin')} maxLength={17} />
+          <Field label="Plate country" value={v.plate_country} onChange={set('plate_country')} hint="Country code, e.g. KE, US, GB" maxLength={3} />
+          <Field as="select" label="Equipment type" placeholder="Not set" value={v.equipment_type} onChange={set('equipment_type')} options={(equip || []).map((e) => ({ value: e.code, label: e.label }))} />
+          <UnitField kind="weight" label="GVWR" min="1" value={v.gvwr_kg} onChange={(x) => setV((y) => ({ ...y, gvwr_kg: x }))} />
+          <Field label="Axles" type="number" min="1" max="20" value={v.axle_count} onChange={set('axle_count')} />
+          <Field label="Height (m)" type="number" min="0" step="0.01" value={v.height_m} onChange={set('height_m')} />
+          <Checkbox label="Carries hazardous materials" checked={v.hazmat} onChange={(e) => setV((y) => ({ ...y, hazmat: e.target.checked }))} />
           <Field label="Insurance provider" value={v.insurance_provider} onChange={set('insurance_provider')} />
           <Field label="Insurance expiry" type="date" value={v.insurance_expiry} onChange={set('insurance_expiry')} />
           <Field label="Inspection expiry" type="date" value={v.inspection_expiry} onChange={set('inspection_expiry')} />

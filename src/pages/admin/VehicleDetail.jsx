@@ -4,10 +4,11 @@ import { ArrowLeft, ExternalLink, Plus } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useQuery } from '../../hooks/useQuery.js'
 import { useAction } from '../../hooks/useAction.js'
+import { listEquipmentTypes } from '../../services/regions/regionService.js'
 import { addVehicleDocument, getHireAgreement, getVehicle, listMaintenance, listVehicleDocuments, saveMaintenance, setVehicleAvailability, updateHireAgreement, updateVehicle, vehicleDocumentUrl, vehicleExpenses, vehicleTrips } from '../../services/vehicles/vehiclesService.js'
-import { daysUntil, fmtDate, fmtDateTime, fmtKg, fmtMoney, fmtNumber, titleCase, todayISO } from '../../lib/format.js'
+import { daysUntil, fmtDate, fmtDateTime, fmtKg, fmtKm, fmtMoney, fmtNumber, titleCase, todayISO } from '../../lib/format.js'
 import { EXPENSE_STATUS, TRIP_STATUS, VEHICLE_STATUS } from '../../lib/status.js'
-import { Alert, Badge, Btn, Card, ConfirmDialog, DataTable, Dl, EmptyState, ErrorState, Field, FormGrid, Modal, PageHeader, Skeleton, StatusBadge, Tabs } from '../../components/app/index.js'
+import { Alert, Badge, Btn, Card, Checkbox, ConfirmDialog, DataTable, Dl, EmptyState, ErrorState, Field, FormGrid, Modal, PageHeader, Skeleton, StatusBadge, Tabs, UnitField } from '../../components/app/index.js'
 
 const expiryBadge = (d) => { if (!d) return <Badge>Not set</Badge>; const n = daysUntil(d); return n < 0 ? <Badge tone="red">Expired {fmtDate(d)}</Badge> : n <= 30 ? <Badge tone="amber">Expires {fmtDate(d)}</Badge> : <Badge tone="green">Valid to {fmtDate(d)}</Badge> }
 const MAINT_KINDS = ['service', 'oil_change', 'tyre_replacement', 'insurance_renewal', 'inspection_renewal', 'breakdown', 'repair', 'other']
@@ -25,7 +26,7 @@ function MaintenanceModal({ vehicle, value, onClose, onSaved }) {
           <Field as="select" label="Status" value={f.status} onChange={set('status')} options={['scheduled', 'in_progress', 'completed', 'cancelled'].map((k) => ({ value: k, label: titleCase(k) }))} />
           <Field label="Scheduled for" type="date" value={f.scheduled_for || ''} onChange={set('scheduled_for')} />
           <Field label="Performed on" type="date" value={f.performed_on || ''} onChange={set('performed_on')} error={f.status === 'completed' && !f.performed_on ? 'Required when completed' : undefined} />
-          <Field label="Mileage (km)" type="number" min="0" value={f.mileage_km ?? ''} onChange={set('mileage_km')} />
+          <UnitField kind="distance" label="Mileage" min="0" value={f.mileage_km ?? ''} onChange={(x) => setF((y) => ({ ...y, mileage_km: x }))} />
           <Field label="Cost" type="number" min="0" step="0.01" value={f.cost ?? ''} onChange={set('cost')} />
           <Field label="Vendor" value={f.vendor || ''} onChange={set('vendor')} />
           <Field label="Next due date" type="date" value={f.next_due_date || ''} onChange={set('next_due_date')} />
@@ -58,6 +59,7 @@ function DocModal({ vehicle, onClose, onSaved }) {
 
 function EditModal({ v, onClose, onSaved }) {
   const { busy, run } = useAction()
+  const equip = useQuery(() => listEquipmentTypes(), [])
   const [f, setF] = useState({ ...v })
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   async function submit(e) { e.preventDefault(); if (await run(() => updateVehicle(v.id, { ...f, insurance_expiry: f.insurance_expiry || null, inspection_expiry: f.inspection_expiry || null }), { success: 'Vehicle updated' })) { onSaved(); onClose() } }
@@ -65,9 +67,16 @@ function EditModal({ v, onClose, onSaved }) {
     <Modal open onClose={onClose} title={`Edit ${v.registration_number}`} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" type="submit" form="ve-form" loading={busy}>Save</Btn></>}>
       <form id="ve-form" onSubmit={submit}><FormGrid>
         <Field label="Registration" value={f.registration_number} onChange={set('registration_number')} />
-        <Field label="Max payload (kg)" type="number" value={f.max_payload_kg} onChange={set('max_payload_kg')} />
+        <UnitField kind="weight" label="Max payload" value={f.max_payload_kg} onChange={(x) => setF((y) => ({ ...y, max_payload_kg: x }))} />
         <Field label="Make" value={f.make} onChange={set('make')} /><Field label="Model" value={f.model} onChange={set('model')} />
-        <Field label="Mileage (km)" type="number" value={f.current_mileage_km} onChange={set('current_mileage_km')} />
+        <UnitField kind="distance" label="Mileage" value={f.current_mileage_km} onChange={(x) => setF((y) => ({ ...y, current_mileage_km: x }))} />
+        <Field label="VIN" value={f.vin || ''} onChange={set('vin')} maxLength={17} />
+        <Field label="Plate country" value={f.plate_country || ''} onChange={set('plate_country')} maxLength={3} />
+        <UnitField kind="weight" label="GVWR" value={f.gvwr_kg ?? ''} onChange={(x) => setF((y) => ({ ...y, gvwr_kg: x }))} />
+        <Field label="Axles" type="number" min="1" max="20" value={f.axle_count ?? ''} onChange={set('axle_count')} />
+        <Field label="Height (m)" type="number" min="0" step="0.01" value={f.height_m ?? ''} onChange={set('height_m')} />
+        <Field as="select" label="Equipment type" placeholder="Not set" value={f.equipment_type || ''} onChange={set('equipment_type')} options={(equip.data || []).map((e) => ({ value: e.code, label: e.label }))} />
+        <Checkbox label="Carries hazardous materials" checked={!!f.hazmat} onChange={(e) => setF((y) => ({ ...y, hazmat: e.target.checked }))} />
         <Field label="Insurance provider" value={f.insurance_provider || ''} onChange={set('insurance_provider')} />
         <Field label="Insurance expiry" type="date" value={f.insurance_expiry || ''} onChange={set('insurance_expiry')} />
         <Field label="Inspection expiry" type="date" value={f.inspection_expiry || ''} onChange={set('inspection_expiry')} />
@@ -107,7 +116,7 @@ export default function VehicleDetail() {
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ value: 'details', label: 'Details' }, ...(r.ownership_type === 'hired' ? [{ value: 'hire', label: 'Hire agreement' }] : []), { value: 'docs', label: 'Documents', count: docs.data?.length }, { value: 'maint', label: 'Maintenance', count: maint.data?.length }, { value: 'usage', label: 'Trips & expenses' }]} />
 
       {tab === 'details' && <Card><Dl cols={3} items={[['Fleet ID', r.fleet_id], ['Registration', r.registration_number], ['Company asset serial', r.ownership_type === 'owned' ? <span className="font-mono">{r.asset_serial_no}</span> : 'Not applicable (hired)'], ['Max payload', fmtKg(r.max_payload_kg)], ['Capacity', r.capacity_cbm != null ? `${r.capacity_cbm} m³` : null],
-        ['Licence required', r.required_licence_category], ['Fuel', titleCase(r.fuel_type)], ['Mileage', `${fmtNumber(r.current_mileage_km)} km`], ['Default driver', r.default_driver_name],
+        ['Licence class required', r.required_licence_category || '—'], ['VIN', r.vin], ['Plate country', r.plate_country], ['GVWR', r.gvwr_kg != null ? fmtKg(r.gvwr_kg) : null], ['Axles', r.axle_count], ['Height', r.height_m != null ? `${r.height_m} m` : null], ['Hazmat', r.hazmat ? 'Yes' : 'No'], ['Equipment', r.equipment_type ? titleCase(r.equipment_type) : null], ['Fuel', titleCase(r.fuel_type)], ['Mileage', fmtKm(r.current_mileage_km)], ['Default driver', r.default_driver_name],
         ['Insurance', <span className="flex flex-wrap items-center gap-2">{r.insurance_provider}{expiryBadge(r.insurance_expiry)}</span>], ['Inspection', expiryBadge(r.inspection_expiry)], ['Next service', fmtDate(r.next_service_date)],
         ...(r.ownership_type === 'owned' ? [['Acquired', fmtDate(r.acquisition_date)], ['Acquisition cost', r.acquisition_cost != null ? fmtMoney(r.acquisition_cost) : null], ['Ownership doc', r.ownership_doc_ref]] : []), ['Unavailable reason', r.unavailable_reason], ['Notes', r.notes]]} /></Card>}
 
@@ -129,7 +138,7 @@ export default function VehicleDetail() {
       {tab === 'usage' && <div className="space-y-5">
         <DataTable caption="Recent trips" rows={trips.data} loading={trips.loading} error={trips.error} mobileTitle="reference" empty={<EmptyState title="No trips yet" />}
           columns={[{ key: 'reference', header: 'Trip' }, { key: 'status', header: 'Status', render: (t) => <StatusBadge status={t.status} map={TRIP_STATUS} /> }, { key: 'driver', header: 'Driver', render: (t) => t.drivers?.driver_code }, { key: 'started_at', header: 'Started', render: (t) => fmtDateTime(t.started_at) },
-            { key: 'km', header: 'Distance', align: 'right', render: (t) => (t.odometer_end != null && t.odometer_start != null ? `${fmtNumber(t.odometer_end - t.odometer_start, 1)} km` : '—') }]} />
+            { key: 'km', header: 'Distance', align: 'right', render: (t) => (t.odometer_end != null && t.odometer_start != null ? fmtKm(t.odometer_end - t.odometer_start) : '—') }]} />
         <DataTable caption="Expenses" rows={exp.data} loading={exp.loading} error={exp.error} mobileTitle="category" empty={<EmptyState title="No expenses" />}
           columns={[{ key: 'expense_date', header: 'Date', render: (e) => fmtDate(e.expense_date) }, { key: 'category', header: 'Category', render: (e) => titleCase(e.category) }, { key: 'amount', header: 'Amount', align: 'right', render: (e) => fmtMoney(e.amount) }, { key: 'status', header: 'Status', render: (e) => <StatusBadge status={e.status} map={EXPENSE_STATUS} /> }]} /></div>}
 

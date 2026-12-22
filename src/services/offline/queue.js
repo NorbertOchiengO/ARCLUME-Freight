@@ -1,3 +1,4 @@
+import { getActiveOrgId } from '../supabase/activeOrg.js'
 import { createQueue } from './queueCore.js'
 import { idbStore, idbAvailable } from './idbStore.js'
 import { requireSupabase } from '../supabase/client.js'
@@ -23,8 +24,8 @@ export const queue = createQueue({
 export const offlineSupported = idbAvailable
 
 // ---- cached driver bundle (read-only copy of assignments/cargo/documents for offline viewing) --------------------------------
-export const cacheBundle = (userId, bundle) => idbStore.put('cache', { key: `bundle:${userId}`, savedAt: new Date().toISOString(), data: bundle }).catch(() => {})
-export const readBundle = (userId) => idbStore.get('cache', `bundle:${userId}`).catch(() => null)
+export const cacheBundle = (userId, bundle) => idbStore.put('cache', { key: `bundle:${userId}:${getActiveOrgId() || ''}`, savedAt: new Date().toISOString(), data: bundle }).catch(() => {})
+export const readBundle = (userId) => idbStore.get('cache', `bundle:${userId}:${getActiveOrgId() || ''}`).catch(() => null)
 export const clearOfflineData = async () => {
   for (const i of await idbStore.getAll('queue')) await queue.remove(i.id)
   for (const c of await idbStore.getAll('cache')) await idbStore.delete('cache', c.key)

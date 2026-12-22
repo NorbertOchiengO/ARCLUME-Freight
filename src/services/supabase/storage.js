@@ -1,13 +1,15 @@
 import { requireSupabase } from './client.js'
 import { friendlyError } from '../../lib/errors.js'
+import { requireActiveOrg } from './activeOrg.js'
 
 const MAX_BYTES = 8 * 1024 * 1024
 
-/** Upload under <user-id>/… (the Storage policy allows drivers to write only into their own folder). */
+/** Upload under <org-id>/<user-id>/… (avatars: <user-id>/…). The Storage policy allows drivers to write only into their own folder of their own organisation. */
 export async function uploadOwn(bucket, userId, file, { prefix = '', name } = {}) {
   if (file.size > MAX_BYTES) throw Object.assign(new Error('That file is larger than 8 MB.'), { friendly: true })
   const ext = (file.name?.split('.').pop() || (file.type?.split('/')[1] ?? 'bin')).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)
-  const path = `${userId}/${prefix}${name || crypto.randomUUID()}.${ext}`
+  const base = bucket === 'avatars' ? userId : `${requireActiveOrg()}/${userId}`
+  const path = `${base}/${prefix}${name || crypto.randomUUID()}.${ext}`
   const { error } = await requireSupabase().storage.from(bucket).upload(path, file, { contentType: file.type || undefined, upsert: true })
   if (error) throw friendlyError(error)
   return path

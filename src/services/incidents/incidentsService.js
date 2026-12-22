@@ -1,8 +1,8 @@
-import { from, rpc, unwrap } from '../supabase/helpers.js'
+import { from, rpc, unwrap, fromOrg } from '../supabase/helpers.js'
 import { signedUrl } from '../supabase/storage.js'
 
 export const listIncidents = ({ status, driverId } = {}) => {
-  let q = from('incidents').select('*, drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), vehicles(registration_number), shipments(reference)').order('occurred_at', { ascending: false }).limit(300)
+  let q = fromOrg('incidents').select('*, drivers(driver_code, profiles!drivers_profile_id_fkey(full_name)), vehicles(registration_number), shipments(reference)').order('occurred_at', { ascending: false }).limit(300)
   if (status === 'open') q = q.neq('status', 'resolved')
   else if (status) q = q.eq('status', status)
   if (driverId) q = q.eq('driver_id', driverId)

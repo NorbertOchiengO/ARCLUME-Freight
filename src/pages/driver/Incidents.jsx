@@ -10,6 +10,7 @@ import { fmtDateTime, titleCase } from '../../lib/format.js'
 import { INCIDENT_STATUS } from '../../lib/status.js'
 import { Alert, Btn, Card, EmptyState, Field, PhotoPicker, StatusBadge } from '../../components/app/index.js'
 import { Big, Section } from './ui.jsx'
+import { ownPath } from '../../services/supabase/helpers.js'
 
 const TYPES = ['accident', 'breakdown', 'cargo_damage', 'road_closure', 'failed_delivery', 'customer_unavailable', 'unexpected_expense', 'other']
 
@@ -29,7 +30,7 @@ export default function Incidents() {
     try {
       const cid = newId()
       const pos = await currentPosition(4000)
-      const uploads = photos.map((p, i) => ({ bucket: 'incident-photos', path: `${profile.id}/inc-${cid}-${i}.jpg`, blob: p }))
+      const uploads = photos.map((p, i) => ({ bucket: 'incident-photos', path: ownPath(profile.id, `inc-${cid}-${i}.jpg`), blob: p }))
       const r = await perform('report_incident', { p_type: f.type, p_severity: f.severity, p_description: f.description, p_trip: activeRun?.trip?.id || null, p_shipment: null, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null,
         p_photo_paths: uploads.map((u) => u.path), p_client_id: cid, p_occurred_at: new Date().toISOString() }, { label: `Incident: ${titleCase(f.type)}`, uploads })
       toast[r.queued ? 'warning' : 'success'](r.queued ? 'Saved on this device — dispatch has NOT been told yet. Call them if it is urgent.' : 'Dispatch has been notified')

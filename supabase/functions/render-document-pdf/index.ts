@@ -1,5 +1,6 @@
 // Server-side PDF rendering for a document version (pdf-lib). Flow:
-//  1. Read the document AS THE CALLER (RLS decides whether they may see it — drivers only their own, customers none).
+//  1. Read the document AS THE CALLER (RLS decides whether they may see it — only members of its organisation, drivers only their own).
+//     Everything done later with adminClient() is filtered by the document's org_id, which came from that RLS-checked read.
 //  2. Render the stored, immutable version content + signature images. Nothing is taken from the request body except ids.
 //  3. Store the PDF once per version in the private `documents` bucket (the DB only allows the first pdf_path attach) and return a short-lived signed URL.
 import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from 'npm:pdf-lib@1.17.1'
@@ -52,12 +53,12 @@ class Writer {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) })
   try {
-    const caller = await requireCaller(req)
+    await requireCaller(req)
     const { document_id, version_no } = await req.json()
     if (!document_id) throw new HttpError(400, 'document_id required')
 
     const sb = userClient(req)
-    const { data: d } = await sb.from('documents').select('id, reference, title, doc_type, status, current_version, shipment_id').eq('id', document_id).maybeSingle()
+    const { data: d } = await sb.from('documents').select('id, org_id, reference, title, doc_type, status, current_version, shipment_id').eq('id', document_id).maybeSingle()
     if (!d) throw new HttpError(404, 'Document not found')
     const vno = Number(version_no) || d.current_version
     const { data: v } = await sb.from('document_versions').select('id, version_no, content, content_hash, created_at, pdf_path').eq('document_id', document_id).eq('version_no', vno).maybeSingle()
@@ -73,17 +74,16 @@ Deno.serve(async (req) => {
 
     const { data: sigs } = await sb.from('document_signatures').select('signer_name, signer_role, signed_at, signature_path, verification_method, content_hash, version_id').eq('document_id', document_id).order('signed_at')
     const forVersion = (sigs ?? []).filter((s) => s.version_id === v.id)
-    const { data: company } = await admin.from('system_settings').select('value').eq('key', 'company').maybeSingle()
+    const { data: company } = await admin.from('organization_settings').select('value').eq('org_id', d.org_id).eq('key', 'company').maybeSingle()
     const co = (company?.value ?? {}) as Record<string, string>
 
     async function finish(doc: PDFDocument) {
       const bytes = await doc.save()
-      const path = `${d.id}/v${v.version_no}.pdf`
+      const path = `${d.org_id}/${d.id}/v${v.version_no}.pdf`
       const { error: upErr } = await admin.storage.from('documents').upload(path, bytes, { contentType: 'application/pdf', upsert: false })
       if (upErr && !/exists|duplicate/i.test(upErr.message)) throw new HttpError(500, 'Could not store the PDF')
       // The database permits only the first attach of pdf_path to an immutable version.
-      await admin.from('document_versions').update({ pdf_path: path, pdf_generated_at: new Date().toISOString() }).eq('id', v.id).is('pdf_path', null)
-      void caller
+      await admin.from('document_versions').update({ pdf_path: path, pdf_generated_at: new Date().toISOString() }).eq('id', v.id).eq('org_id', d.org_id).is('pdf_path', null)
       return json(req, { url: await sign(path) })
     }
     const pdf = await PDFDocument.create()

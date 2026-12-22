@@ -21,10 +21,9 @@ export default function SetPassword({ mode = 'reset' }) {
   const invite = mode === 'invite'
   const first = mode === 'first'
   const problems = []
-  if (pw === 'Password123!') problems.push('Choose a different password from the temporary one.')
   if (pw && pw.length < 10) problems.push('Use at least 10 characters.')
   if (pw2 && pw !== pw2) problems.push('Passwords do not match.')
-  const ready = pw.length >= 10 && pw === pw2 && pw !== 'Password123!'
+  const ready = pw.length >= 10 && pw === pw2
 
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr('')
@@ -38,7 +37,7 @@ export default function SetPassword({ mode = 'reset' }) {
     </AuthShell>
   )
   return (
-    <AuthShell title={first ? 'Set your own password' : invite ? 'Welcome — set your password' : 'Choose a new password'} subtitle={first ? 'You signed in with a temporary password. Choose your own to continue.' : invite ? 'This activates your account.' : undefined}>
+    <AuthShell title={first ? 'Set your own password' : invite ? 'Welcome — set your password' : 'Choose a new password'} subtitle={first ? 'Your account requires you to choose a password before you continue.' : invite ? 'This activates your account.' : undefined}>
       <form onSubmit={submit} className="space-y-4">
         {err && <Alert tone="error">{err}</Alert>}
         <Field label="New password" type="password" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} hint="At least 10 characters." />

@@ -1,7 +1,12 @@
-const tz = undefined // browser local time; the database stores timestamptz
+import { getRegion } from './region.js'
+import { kgToDisplay, kmToDisplay, distanceUnit, weightUnit } from './units.js'
 
-export const fmtDate = (v, opts) => (v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', ...opts }) : '—')
-export const fmtTime = (v) => (v ? new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—')
+// Locale and units come from the active organisation's region profile (lib/region.js). Before it is loaded the browser locale is used.
+// Dates are shown in the viewer's time zone (the database stores timestamptz); organisation time zones matter for day boundaries in the database.
+const locale = () => getRegion()?.locale || undefined
+
+export const fmtDate = (v, opts) => (v ? new Date(v).toLocaleDateString(locale(), { day: '2-digit', month: 'short', year: 'numeric', ...opts }) : '—')
+export const fmtTime = (v) => (v ? new Date(v).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '—')
 export const fmtDateTime = (v) => (v ? `${fmtDate(v)}, ${fmtTime(v)}` : '—')
 
 export function fmtRelative(v) {
@@ -12,13 +17,17 @@ export function fmtRelative(v) {
   return s >= 0 ? `${unit[0]}${unit[1]} ago` : `in ${unit[0]}${unit[1]}`
 }
 
-export function fmtMoney(n, currency = 'GBP') {
+/** `currency` (ISO) should be passed for stored documents (an invoice keeps the currency it was issued in); otherwise the region's currency is used. */
+export function fmtMoney(n, currency) {
   if (n === null || n === undefined || n === '') return '—'
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(Number(n))
+  const cur = currency || getRegion()?.currency_code
+  if (!cur) return new Intl.NumberFormat(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n))
+  return new Intl.NumberFormat(locale(), { style: 'currency', currency: cur }).format(Number(n))
 }
-export const fmtNumber = (n, d = 0) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('en-GB', { maximumFractionDigits: d }))
-export const fmtKg = (n) => (n === null || n === undefined ? '—' : `${fmtNumber(n, 1)} kg`)
-export const fmtKm = (n) => (n === null || n === undefined ? '—' : `${fmtNumber(n, 1)} km`)
+export const fmtNumber = (n, d = 0) => (n === null || n === undefined ? '—' : Number(n).toLocaleString(locale(), { maximumFractionDigits: d }))
+/** n is a stored value in kg / km; it is converted to the region's unit for display. */
+export const fmtKg = (n) => (n === null || n === undefined ? '—' : `${fmtNumber(kgToDisplay(n, getRegion()?.weight_unit), 1)} ${weightUnit(getRegion()?.weight_unit)}`)
+export const fmtKm = (n) => (n === null || n === undefined ? '—' : `${fmtNumber(kmToDisplay(n, getRegion()?.distance_unit), 1)} ${distanceUnit(getRegion()?.distance_unit)}`)
 export const fmtPct = (n) => (n === null || n === undefined ? '—' : `${Number(n).toFixed(1)}%`)
 
 export function fmtDuration(min) {

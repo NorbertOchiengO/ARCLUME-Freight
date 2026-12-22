@@ -4,19 +4,20 @@ import { ArrowLeft, Pencil, Power } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useQuery } from '../../hooks/useQuery.js'
 import { useAction } from '../../hooks/useAction.js'
-import { Alert, Btn, Card, CardHeader, ConfirmDialog, DataTable, Dl, ErrorState, Field, FormGrid, Modal, PageHeader, Skeleton, StatusBadge, Tabs, Badge, Avatar } from '../../components/app/index.js'
-import { assignDefaultVehicle, driverAssignments, driverAttendance, driverIncidents, driverPerformance, getDriver, listLicenceCategories, setAccountActive, updateDriver, updateDriverProfile } from '../../services/drivers/driversService.js'
+import { Alert, Btn, Card, CardHeader, ConfirmDialog, DataTable, Dl, ErrorState, Field, FormGrid, Modal, PageHeader, Skeleton, StatusBadge, Tabs, Badge, Avatar, LicenceClassField } from '../../components/app/index.js'
+import { useRequirements } from '../../hooks/useRequirements.js'
+import { assignDefaultVehicle, driverAssignments, driverAttendance, driverIncidents, driverPerformance, getDriver, setAccountActive, updateDriver, updateDriverProfile } from '../../services/drivers/driversService.js'
 import { listAvailableVehicles } from '../../services/vehicles/vehiclesService.js'
 import { resendInvite } from '../../services/auth/authService.js'
 import { ASSIGNMENT_STATUS, ATTENDANCE_STATUS, EMPLOYMENT_STATUS, INCIDENT_STATUS } from '../../lib/status.js'
 import { addDaysISO, daysUntil, fmtDate, fmtDateTime, fmtDuration, fmtPct, todayISO } from '../../lib/format.js'
 
 function EditModal({ open, onClose, driver, onSaved }) {
-  const cats = useQuery(() => listLicenceCategories(), [], { enabled: open })
+  const reqs = useRequirements()
   const vehicles = useQuery(() => listAvailableVehicles(), [], { enabled: open })
   const [v, setV] = useState(null)
   const { busy, run } = useAction()
-  const cur = v || { ...driver, vehicle_id: driver.vehicle_id || '' }
+  const cur = v || { ...driver, vehicle_id: driver.vehicle_id || '', licence_endorsements: (driver.licence_endorsements || []).join(', '), licence_restrictions: (driver.licence_restrictions || []).join(', ') }
   const set = (k) => (e) => setV({ ...cur, [k]: e.target.value })
   async function save() {
     const ok = await run(async () => {
@@ -34,8 +35,11 @@ function EditModal({ open, onClose, driver, onSaved }) {
         <Field label="Employment status" as="select" value={cur.employment_status} onChange={set('employment_status')} options={Object.entries(EMPLOYMENT_STATUS).map(([value, m]) => ({ value, label: m.label }))} />
         <Field label="Date joined" type="date" value={cur.date_joined || ''} onChange={set('date_joined')} />
         <Field label="Licence number" value={cur.licence_number || ''} onChange={set('licence_number')} />
-        <Field label="Licence category" as="select" value={cur.licence_category || ''} onChange={set('licence_category')} placeholder="—" options={(cats.data || []).map((c) => ({ value: c.code, label: c.code }))} />
+        <LicenceClassField value={cur.licence_category} onChange={set('licence_category')} />
         <Field label="Licence expiry" type="date" value={cur.licence_expiry || ''} onChange={set('licence_expiry')} />
+        <Field label="Endorsements" value={cur.licence_endorsements ?? ''} onChange={set('licence_endorsements')} hint="Comma-separated" />
+        <Field label="Restrictions" value={cur.licence_restrictions ?? ''} onChange={set('licence_restrictions')} hint="Comma-separated" />
+        {reqs.has('medical_certificate_expiry') && <Field label="Medical certificate expiry" type="date" value={cur.medical_certificate_expiry || ''} onChange={set('medical_certificate_expiry')} />}
         <Field label="Years of experience" type="number" min="0" step="0.5" value={cur.years_experience ?? ''} onChange={set('years_experience')} />
         <Field label="Emergency contact" value={cur.emergency_contact_name || ''} onChange={set('emergency_contact_name')} />
         <Field label="Emergency phone" value={cur.emergency_contact_phone || ''} onChange={set('emergency_contact_phone')} />
@@ -77,7 +81,7 @@ export default function DriverDetail() {
         eyebrow={dr.driver_code} title={dr.full_name || 'Driver'}
         subtitle={<span className="flex flex-wrap items-center gap-2"><StatusBadge status={dr.employment_status} map={EMPLOYMENT_STATUS} />{dr.is_active === false ? <Badge tone="red">Account deactivated</Badge> : dr.activated_at ? <Badge tone="green">Account active</Badge> : <Badge tone="amber">Invitation pending</Badge>}</span>}
         actions={manage && <>
-          {!dr.activated_at && dr.email && <Btn onClick={() => run(() => resendInvite(dr.email), { success: 'Temporary password reset to Password123! — they must change it at next sign-in' })} loading={busy}>Resend invite</Btn>}
+          {!dr.activated_at && dr.email && <Btn onClick={() => run(() => resendInvite(dr.email), { success: 'Invitation re-sent' })} loading={busy}>Resend invite</Btn>}
           <Btn icon={Pencil} onClick={() => setEdit(true)}>Edit</Btn>
           <Btn variant={dr.is_active === false ? 'primary' : 'danger-outline'} icon={Power} onClick={() => setToggle(true)}>{dr.is_active === false ? 'Reactivate account' : 'Deactivate account'}</Btn>
         </>} />
@@ -90,7 +94,7 @@ export default function DriverDetail() {
           <Card><CardHeader title="Profile" /><div className="mb-4 flex items-center gap-3"><Avatar name={dr.full_name || ''} size={48} /><div><p className="font-semibold text-navy">{dr.full_name}</p><p className="text-sm text-slate">{dr.email}</p></div></div>
             <Dl items={[['Phone', dr.phone], ['Date joined', fmtDate(dr.date_joined)], ['Experience', dr.years_experience != null && `${dr.years_experience} years`], ['Default vehicle', dr.vehicle_registration], ['Address', dr.address], ['Emergency contact', dr.emergency_contact_name && `${dr.emergency_contact_name} · ${dr.emergency_contact_phone || ''}`]]} /></Card>
           <Card><CardHeader title="Licence & compliance" />
-            <Dl items={[['Licence number', dr.licence_number], ['Category', dr.licence_category], ['Expiry', <span key="e">{fmtDate(dr.licence_expiry)} {dr.licence_expired ? <Badge tone="red">Expired</Badge> : dr.licence_expiring ? <Badge tone="amber">Expiring</Badge> : dr.licence_expiry ? <Badge tone="green">Valid</Badge> : null}</span>], ['Qualifications', (dr.qualifications || []).join(', ')], ['Notes', dr.notes]]} /></Card>
+            <Dl items={[['Licence number', dr.licence_number], ['Class', dr.licence_category], ['Endorsements', (dr.licence_endorsements || []).join(', ') || '—'], ['Restrictions', (dr.licence_restrictions || []).join(', ') || '—'], ...(dr.medical_certificate_expiry ? [['Medical certificate expiry', fmtDate(dr.medical_certificate_expiry)]] : []), ['Expiry', <span key="e">{fmtDate(dr.licence_expiry)} {dr.licence_expired ? <Badge tone="red">Expired</Badge> : dr.licence_expiring ? <Badge tone="amber">Expiring</Badge> : dr.licence_expiry ? <Badge tone="green">Valid</Badge> : null}</span>], ['Qualifications', (dr.qualifications || []).join(', ')], ['Notes', dr.notes]]} /></Card>
           <Card className="lg:col-span-2"><CardHeader title="Attendance — last 90 days" subtitle="Counted from recorded attendance only." />
             <Dl cols={3} items={[['Present', summary.present], ['Late', summary.late], ['Absent', summary.absent], ['Approved leave', summary.leave]]} /></Card>
         </div>

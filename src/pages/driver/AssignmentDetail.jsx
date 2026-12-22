@@ -6,7 +6,7 @@ import { useToast } from '../../contexts/ToastContext.jsx'
 import { useDriverBundle } from '../../hooks/useDriverBundle.js'
 import { perform } from '../../services/offline/driverActions.js'
 import { navigationUrl } from '../../lib/geo.js'
-import { fmtDateTime, fmtKg } from '../../lib/format.js'
+import { fmtDateTime, fmtKg, fmtKm } from '../../lib/format.js'
 import { ASSIGNMENT_STATUS, DOC_STATUS, DOC_TYPES, SHIPMENT_STATUS } from '../../lib/status.js'
 import { Alert, Badge, Btn, Card, Checkbox, ErrorState, Field, Skeleton, StatusBadge } from '../../components/app/index.js'
 import MapView from '../../components/app/MapView.jsx'
@@ -48,7 +48,7 @@ export default function AssignmentDetail() {
       <div className="mb-4 flex flex-wrap items-center gap-2"><StatusBadge status={a.status} map={ASSIGNMENT_STATUS} /><span className="text-sm text-slate">{fmtDateTime(a.scheduled_start)}</span></div>
       <StaleNote stale={b.stale} savedAt={b.savedAt} />
       {a.instructions && <Alert className="mb-4" title="Instructions from dispatch">{a.instructions}</Alert>}
-      <Card className="mb-6"><Row label="Vehicle" value={`${a.vehicle?.registration} · ${a.vehicle?.make} ${a.vehicle?.model}`} /><Row label="Max payload" value={fmtKg(a.vehicle?.max_payload_kg)} /><Row label="Route" value={a.route?.name} /><Row label="Distance" value={a.route?.distance_km ? `${a.route.distance_km} km` : null} /></Card>
+      <Card className="mb-6"><Row label="Vehicle" value={`${a.vehicle?.registration} · ${a.vehicle?.make} ${a.vehicle?.model}`} /><Row label="Max payload" value={fmtKg(a.vehicle?.max_payload_kg)} /><Row label="Route" value={a.route?.name} /><Row label="Distance" value={a.route?.distance_km ? fmtKm(a.route.distance_km) : null} /></Card>
 
       {a.trip?.status === 'in_progress' || (a.cargo_acknowledged && a.dispatch_confirmed) ? <Btn to="/driver/journey" variant="primary" size="xl" className="mb-6 w-full">{a.trip?.status === 'in_progress' ? 'Continue journey' : 'Go to journey'}</Btn> : null}
 

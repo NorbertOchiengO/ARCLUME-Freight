@@ -28,3 +28,26 @@ export async function requireCaller(req: Request): Promise<{ id: string; role: s
   if (!p || !p.is_active) throw new HttpError(403, 'Account is not active')
   return { id: p.id, role: p.role, email: p.email }
 }
+
+/**
+ * Role the caller holds in ONE organisation, read from organization_members (never from the request or the JWT).
+ * A platform admin (profiles.role = 'super_admin') counts as `super_admin` in every non-archived organisation.
+ * adminClient() bypasses RLS, so every function that uses it must call this first and then filter by org_id.
+ */
+export async function requireOrgRole(caller: { id: string; role: string }, orgId: unknown, allowed: string[]): Promise<{ orgId: string; role: string }> {
+  const id = String(orgId ?? '')
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, 'org_id required')
+  const admin = adminClient()
+  const { data: org } = await admin.from('organizations').select('id, status').eq('id', id).maybeSingle()
+  // Same message for "no such organisation" and "not yours": no existence oracle.
+  const denied = new HttpError(403, 'You do not have access to that organisation')
+  if (!org || org.status === 'archived') throw denied
+  let role: string | null = null
+  if (caller.role === 'super_admin') role = 'super_admin'
+  else {
+    const { data: m } = await admin.from('organization_members').select('org_role, status').eq('org_id', id).eq('profile_id', caller.id).maybeSingle()
+    if (m && m.status === 'active') role = m.org_role
+  }
+  if (!role || !allowed.includes(role)) throw denied
+  return { orgId: id, role }
+}

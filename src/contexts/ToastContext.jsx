@@ -17,7 +17,7 @@ export function ToastProvider({ children }) {
   const push = useCallback((type, message, opts = {}) => {
     const id = ++idRef.current
     setItems((xs) => [...xs.slice(-3), { id, type, message, title: opts.title }])
-    if (opts.duration !== 0) setTimeout(() => dismiss(id), opts.duration ?? (type === 'error' ? 7000 : String(message).length > 80 ? 15000 : 4500))
+    if (opts.duration !== 0) setTimeout(() => dismiss(id), opts.duration ?? (type === 'error' ? 7000 : 4500))
     return id
   }, [dismiss])
   const api = useMemo(() => ({

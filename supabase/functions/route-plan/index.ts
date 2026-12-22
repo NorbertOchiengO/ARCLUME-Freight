@@ -1,7 +1,7 @@
 // Routing provider adapter. The browser never calls a routing server directly, so the provider's usage policy and API key stay here.
 // Configure with secrets:  ROUTING_PROVIDER = osrm | valhalla | graphhopper    ROUTING_BASE_URL = https://your-router.example.com    ROUTING_API_KEY (graphhopper)
 // There is deliberately NO default endpoint: the public demo servers (e.g. router.project-osrm.org) are not licensed for production traffic.
-import { HttpError, requireCaller } from '../_shared/auth.ts'
+import { adminClient, HttpError, requireCaller } from '../_shared/auth.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
 
 type Pt = { lat: number; lng: number }
@@ -51,7 +51,11 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) })
   try {
     const caller = await requireCaller(req)
-    if (!['super_admin', 'operations_manager', 'dispatcher'].includes(caller.role)) throw new HttpError(403, 'Not allowed')
+    // Authority comes from organization_members (profiles.role is only a hint). Routing is org-independent, so any active dispatch role in any org suffices.
+    if (caller.role !== 'super_admin') {
+      const { data: m } = await adminClient().from('organization_members').select('org_id').eq('profile_id', caller.id).eq('status', 'active').in('org_role', ['operations_manager', 'dispatcher']).limit(1)
+      if (!m?.length) throw new HttpError(403, 'Not allowed')
+    }
     const { points } = await req.json()
     if (!Array.isArray(points) || points.length < 2 || points.length > 25) throw new HttpError(400, 'Provide between 2 and 25 points')
     const pts: Pt[] = points.map((p: Pt) => ({ lat: Number(p.lat), lng: Number(p.lng) }))

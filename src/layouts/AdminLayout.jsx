@@ -70,7 +70,7 @@ function Bell_() {
 }
 
 export default function AdminLayout() {
-  const { profile, role, signOut, can } = useAuth()
+  const { profile, role, signOut, can, orgs, activeOrg, activeOrgId, switchOrg } = useAuth()
   const [menu, setMenu] = useState(false)
   const loc = useLocation()
   useEffect(() => setMenu(false), [loc.pathname])
@@ -100,7 +100,17 @@ export default function AdminLayout() {
       )}
       <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur sm:px-6">
         <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="rounded-sm p-2 text-navy hover:bg-navy/5 lg:hidden"><Menu size={20} /></button>
-        <div className="flex-1" />
+        <div className="flex flex-1 items-center">
+          {orgs.length > 1 ? (
+            <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate">
+              <span className="hidden sm:inline">Organisation</span>
+              <select value={activeOrgId || ''} onChange={(e) => switchOrg(e.target.value)} aria-label="Switch organisation"
+                className="max-w-[14rem] rounded-sm border border-line bg-white px-2 py-1.5 text-sm font-semibold normal-case tracking-normal text-navy">
+                {orgs.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.code}){o.status !== 'active' ? ` · ${o.status}` : ''}</option>)}
+              </select>
+            </label>
+          ) : activeOrg ? <span className="truncate text-sm font-semibold text-navy" title={activeOrg.code}>{activeOrg.name}</span> : null}
+        </div>
         <Bell_ />
         <div className="hidden items-center gap-3 border-l border-line pl-4 sm:flex">
           <Avatar name={profile?.full_name} url={profile?.avatar_url} />
@@ -108,7 +118,7 @@ export default function AdminLayout() {
         </div>
         <button type="button" onClick={signOut} className="inline-flex items-center gap-1.5 rounded-sm px-3 py-2 text-sm font-medium text-navy hover:bg-navy/5"><LogOut size={16} aria-hidden="true" /><span className="hidden sm:inline">Sign out</span><span className="sr-only sm:hidden">Sign out</span></button>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8"><Outlet /></main>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8"><Outlet key={activeOrgId} /></main>
     </div>
   )
 }

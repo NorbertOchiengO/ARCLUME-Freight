@@ -1,5 +1,6 @@
 import { requireSupabase } from './client.js'
 import { friendlyError } from '../../lib/errors.js'
+import { requireActiveOrg } from './activeOrg.js'
 
 /** Await a supabase-js builder, throw a friendly Error on failure, return `data`. */
 export async function unwrap(builder) {
@@ -22,6 +23,29 @@ export function rpc(name, args = {}) {
 export function from(table) {
   return requireSupabase().from(table)
 }
+
+const withOrg = (rows, org) => (Array.isArray(rows) ? rows.map((r) => ({ ...r, org_id: org })) : { ...rows, org_id: org })
+
+/**
+ * Table access scoped to the active organisation: reads, updates and deletes add `org_id = <active>`,
+ * inserts and upserts stamp it. A UX convenience and a second lock; RLS is the real boundary, and a
+ * dispatcher who belongs to two organisations would otherwise see both mixed together.
+ * Use plain `from()` only for global tables (profiles, licence_categories, notifications, organizations).
+ */
+export function fromOrg(table) {
+  const q = requireSupabase().from(table)
+  const org = requireActiveOrg()
+  return {
+    select: (...a) => q.select(...a).eq('org_id', org),
+    insert: (rows, ...a) => q.insert(withOrg(rows, org), ...a),
+    upsert: (rows, ...a) => q.upsert(withOrg(rows, org), ...a),
+    update: (...a) => q.update(...a).eq('org_id', org),
+    delete: (...a) => q.delete(...a).eq('org_id', org),
+  }
+}
+
+/** Storage path inside the active organisation's folder: <org_id>/<user_id>/<name> (Storage policies require it). */
+export const ownPath = (userId, name) => `${requireActiveOrg()}/${userId}/${name}`
 
 /** Strip undefined and convert '' to null for DB writes. */
 export function clean(obj) {

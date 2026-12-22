@@ -6,7 +6,7 @@ import { useDriverBundle } from '../../hooks/useDriverBundle.js'
 import { myExpenses, submitExpense } from '../../services/expenses/expensesService.js'
 import { fmtDate, fmtMoney, titleCase, todayISO } from '../../lib/format.js'
 import { EXPENSE_STATUS } from '../../lib/status.js'
-import { Btn, Card, EmptyState, Field, FormGrid, PhotoPicker, StatusBadge } from '../../components/app/index.js'
+import { Btn, Card, EmptyState, Field, FormGrid, PhotoPicker, StatusBadge, UnitField } from '../../components/app/index.js'
 import { Big, Section } from './ui.jsx'
 
 export default function Expenses() {
@@ -37,7 +37,7 @@ export default function Expenses() {
           <Field label="Amount" type="number" inputMode="decimal" min="0.01" step="0.01" required value={f.amount} onChange={set('amount')} />
           <Field label="Date" type="date" max={todayISO()} value={f.expense_date} onChange={set('expense_date')} />
           {f.category === 'fuel' && <Field label="Litres" type="number" inputMode="decimal" min="0" step="0.01" value={f.litres} onChange={set('litres')} />}
-          {f.category === 'fuel' && <Field label="Odometer (km)" type="number" inputMode="decimal" value={f.odometer} onChange={set('odometer')} />}
+          {f.category === 'fuel' && <UnitField kind="distance" label="Odometer" inputMode="decimal" value={f.odometer} onChange={(x) => setF((y) => ({ ...y, odometer: x }))} />}
         </FormGrid>
         <Field as="textarea" label="Description" value={f.description} onChange={set('description')} />
         <div><p className="mb-2 text-sm font-semibold text-navy">Receipt photo</p><PhotoPicker max={1} value={photo} onChange={setPhoto} label="Add receipt" /></div>

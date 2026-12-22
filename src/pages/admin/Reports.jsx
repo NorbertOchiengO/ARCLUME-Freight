@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Download, Printer } from 'lucide-react'
 import { useQuery } from '../../hooks/useQuery.js'
 import { attendanceReport, deliverySeries, driverPerformance, expensesReport, invoicesReport, shipmentsReport, vehicleUtilisation } from '../../services/reports/reportsService.js'
-import { addDaysISO, downloadFile, fmtDate, fmtMoney, fmtNumber, fmtPct, toCSV, todayISO } from '../../lib/format.js'
+import { addDaysISO, downloadFile, fmtDate, fmtKm, fmtMoney, fmtNumber, fmtPct, toCSV, todayISO } from '../../lib/format.js'
 import { Alert, Btn, Card, CardHeader, DataTable, EmptyState, ErrorState, Field, PageHeader, Tabs, BarChart, LineChart, Donut } from '../../components/app/index.js'
 
 const TABS = [['delivery', 'Delivery'], ['drivers', 'Drivers'], ['vehicles', 'Vehicles'], ['finance', 'Finance'], ['attendance', 'Attendance']]
@@ -70,7 +70,7 @@ export default function Reports() {
       {tab === 'vehicles' && (
         <div className="space-y-4">
           <div className="grid gap-5 lg:grid-cols-2"><Card><CardHeader title="Utilisation % (days used / days in period)" /><BarChart ariaLabel="Vehicle utilisation" format={(v) => `${v}%`} data={(vehicles.data || []).map((v) => ({ label: v.registration_number, value: Number(v.utilisation_pct || 0) }))} /></Card>
-            <Card><CardHeader title="Km driven" /><BarChart ariaLabel="Km driven" color="#f28c28" format={(v) => `${fmtNumber(v)} km`} data={(vehicles.data || []).map((v) => ({ label: v.registration_number, value: Number(v.km_driven || 0) }))} /></Card></div>
+            <Card><CardHeader title="Distance driven" /><BarChart ariaLabel="Distance driven" color="#f28c28" format={(v) => fmtKm(v)} data={(vehicles.data || []).map((v) => ({ label: v.registration_number, value: Number(v.km_driven || 0) }))} /></Card></div>
           <div className="flex justify-end print:hidden"><Export name="vehicle_utilisation" from={from} to={to} rows={vehicles.data} columns={['registration_number', 'fleet_id', 'ownership_type', 'trips', 'days_used', 'km_driven', 'utilisation_pct', 'fuel_cost', 'maintenance_cost', 'other_expense_cost'].map((key) => ({ key, label: key }))} /></div>
           <DataTable caption="Vehicle utilisation" rows={vehicles.data} loading={vehicles.loading} error={vehicles.error} onRetry={vehicles.reload} mobileTitle="registration_number" empty={<EmptyState title="No vehicles" />}
             columns={[{ key: 'registration_number', header: 'Vehicle' }, { key: 'ownership_type', header: 'Ownership' }, { key: 'trips', header: 'Trips', align: 'right' }, { key: 'days_used', header: 'Days used', align: 'right' }, { key: 'km_driven', header: 'Km', align: 'right', render: (r) => fmtNumber(r.km_driven, 1) },

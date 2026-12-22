@@ -2,6 +2,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { isSupabaseConfigured, supabase } from '../services/supabase/client.js'
 import * as auth from '../services/auth/authService.js'
 import { STAFF_ROLES } from '../lib/status.js'
+import { setActiveOrgId } from '../services/supabase/activeOrg.js'
+import { listRegions } from '../services/regions/regionService.js'
+import { setRegion } from '../lib/region.js'
+
+const ORG_KEY = 'arclume.activeOrg'
+let regionsCache = []
+function applyRegion(orgs, orgId) {
+  const code = orgs.find((o) => o.id === orgId)?.region_code
+  const r = regionsCache.find((x) => x.code === code)
+  setRegion(r || null, r?.taxCodes || [])
+}
+const readSavedOrg = () => { try { return localStorage.getItem(ORG_KEY) } catch { return null } }
+const saveOrg = (id) => { try { localStorage.setItem(ORG_KEY, id) } catch { /* private mode */ } }
+const pickOrg = (orgs, wanted) => (orgs.find((o) => o.id === wanted) || orgs.find((o) => o.is_intake) || orgs[0] || null)?.id ?? null
 
 const AuthCtx = createContext(null)
 
@@ -17,18 +31,28 @@ export const PERMISSIONS = {
 export const can = (role, permission) => !!role && (PERMISSIONS[role]?.includes('*') || PERMISSIONS[role]?.includes(permission))
 
 export function AuthProvider({ children }) {
-  const [state, setState] = useState({ loading: isSupabaseConfigured, session: null, profile: null, error: null })
+  const [state, setState] = useState({ loading: isSupabaseConfigured, session: null, profile: null, orgs: [], activeOrgId: null, error: null })
 
   const loadProfile = useCallback(async (session) => {
-    if (!session) { setState({ loading: false, session: null, profile: null, error: null }); return }
+    if (!session) { setActiveOrgId(null); setState({ loading: false, session: null, profile: null, orgs: [], activeOrgId: null, error: null }); return }
     try {
       const profile = await auth.getProfile(session.user.id)
       if (!profile || !profile.is_active) {
         await auth.signOut()
-        setState({ loading: false, session: null, profile: null, error: 'This account is deactivated or has no profile. Contact your administrator.' })
+        setState({ loading: false, session: null, profile: null, orgs: [], activeOrgId: null, error: 'This account is deactivated or has no profile. Contact your administrator.' })
         return
       }
-      setState({ loading: false, session, profile, error: null })
+      const orgs = await auth.getMyOrgs(profile)
+      if (!orgs.length && profile.role !== 'customer') {
+        await auth.signOut()
+        setState({ loading: false, session: null, profile: null, orgs: [], activeOrgId: null, error: 'Your access to every organisation has been removed or suspended. Contact your administrator.' })
+        return
+      }
+      const activeOrgId = pickOrg(orgs, readSavedOrg())
+      setActiveOrgId(activeOrgId)   // before any page renders, so every query is already scoped
+      regionsCache = await listRegions().catch(() => [])
+      applyRegion(orgs, activeOrgId)
+      setState({ loading: false, session, profile, orgs, activeOrgId, error: null })
     } catch (e) {
       setState({ loading: false, session, profile: null, error: e.message })
     }
@@ -46,15 +70,21 @@ export function AuthProvider({ children }) {
     return () => { cancelled = true; sub.subscription.unsubscribe() }
   }, [loadProfile])
 
+  const activeRole = state.orgs.find((o) => o.id === state.activeOrgId)?.myRole ?? (state.profile?.role === 'customer' ? 'customer' : null)
   const value = useMemo(() => ({
     ...state,
-    role: state.profile?.role ?? null,
-    isStaff: STAFF_ROLES.includes(state.profile?.role),
-    isDriver: state.profile?.role === 'driver',
+    // The role is the person's role IN THE ACTIVE ORGANISATION (platform admins: super_admin everywhere).
+    role: activeRole,
+    activeOrg: state.orgs.find((o) => o.id === state.activeOrgId) || null,
+    isPlatformAdmin: state.profile?.role === 'super_admin',
+    isStaff: STAFF_ROLES.includes(activeRole),
+    isDriver: activeRole === 'driver',
     configured: isSupabaseConfigured,
-    can: (p) => can(state.profile?.role, p),
+    can: (p) => can(activeRole, p),
+    refreshRegions: async () => { regionsCache = await listRegions().catch(() => regionsCache); applyRegion(state.orgs, state.activeOrgId) },
+    switchOrg: (id) => { if (!state.orgs.some((o) => o.id === id)) return; saveOrg(id); setActiveOrgId(id); applyRegion(state.orgs, id); setState((s) => ({ ...s, activeOrgId: id })) },
     signIn: async (email, password) => { const res = await auth.signIn(email, password); return res },
-    signOut: async () => { await auth.signOut(); setState({ loading: false, session: null, profile: null, error: null }) },
+    signOut: async () => { await auth.signOut(); setActiveOrgId(null); setState({ loading: false, session: null, profile: null, orgs: [], activeOrgId: null, error: null }) },
     refreshProfile: () => loadProfile(state.session),
     setProfile: (profile) => setState((s) => ({ ...s, profile })),
   }), [state, loadProfile])

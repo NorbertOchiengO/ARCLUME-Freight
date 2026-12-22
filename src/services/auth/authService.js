@@ -1,3 +1,4 @@
+import { requireActiveOrg } from '../supabase/activeOrg.js'
 import { requireSupabase, supabase } from '../supabase/client.js'
 import { friendlyError } from '../../lib/errors.js'
 
@@ -47,7 +48,7 @@ export const homeForRole = (role) => (role === 'driver' ? '/driver' : ['super_ad
  * the browser never sees a service key.
  */
 export async function inviteUser({ email, full_name, role, driver }) {
-  const { data, error } = await requireSupabase().functions.invoke('invite-user', { body: { email, full_name, role, driver } })
+  const { data, error } = await requireSupabase().functions.invoke('invite-user', { body: { org_id: requireActiveOrg(), email, full_name, role, driver } })
   if (error) {
     let msg = error.message
     try { const body = await error.context?.json?.(); if (body?.error) msg = body.error } catch { /* ignore */ }
@@ -57,7 +58,19 @@ export async function inviteUser({ email, full_name, role, driver }) {
   return data
 }
 export async function resendInvite(email) {
-  const { data, error } = await requireSupabase().functions.invoke('invite-user', { body: { email, resend: true } })
+  const { data, error } = await requireSupabase().functions.invoke('invite-user', { body: { org_id: requireActiveOrg(), email, resend: true } })
   if (error || data?.error) throw Object.assign(new Error(data?.error || error.message), { friendly: true })
   return data
+}
+
+/** Organisations the person can work in, with their role in each. Platform admins get every organisation as 'super_admin'. */
+export async function getMyOrgs(profile) {
+  const sb = requireSupabase()
+  const { data: orgs, error } = await sb.from('organizations').select('id, code, name, slug, status, is_intake, region_code').order('name')
+  if (error) throw error
+  if (profile.role === 'super_admin') return orgs.map((o) => ({ ...o, myRole: 'super_admin' }))
+  const { data: mem, error: e2 } = await sb.from('organization_members').select('org_id, org_role').eq('profile_id', profile.id).eq('status', 'active')
+  if (e2) throw e2
+  const roles = new Map(mem.map((m) => [m.org_id, m.org_role]))
+  return orgs.filter((o) => roles.has(o.id)).map((o) => ({ ...o, myRole: roles.get(o.id) }))
 }

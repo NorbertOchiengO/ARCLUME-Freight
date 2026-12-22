@@ -1,3 +1,4 @@
+import { getRegion } from '../../lib/region.js'
 import { useMemo, useState } from 'react'
 import { Download, Plus } from 'lucide-react'
 import { useQuery } from '../../hooks/useQuery.js'
@@ -95,7 +96,7 @@ function Schedule({ drivers }) {
       <Card padded={false} className="overflow-x-auto">
         <div className="flex items-center justify-between gap-3 border-b border-line p-4"><p className="font-bold text-navy">Week of {fmtDate(week)}</p><div className="flex gap-2"><Btn size="sm" onClick={() => setWeek(addDaysISO(week, -7))}>← Previous</Btn><Btn size="sm" onClick={() => setWeek(mondayOf(todayISO()))}>This week</Btn><Btn size="sm" onClick={() => setWeek(addDaysISO(week, 7))}>Next →</Btn></div></div>
         <table className="w-full min-w-[820px] text-sm"><caption className="sr-only">Weekly shift schedule</caption>
-          <thead className="bg-warm text-xs uppercase text-slate"><tr><th scope="col" className="px-4 py-2 text-left">Driver</th>{days.map((d) => <th scope="col" key={d} className="px-2 py-2 text-left">{new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })}</th>)}</tr></thead>
+          <thead className="bg-warm text-xs uppercase text-slate"><tr><th scope="col" className="px-4 py-2 text-left">Driver</th>{days.map((d) => <th scope="col" key={d} className="px-2 py-2 text-left">{new Date(`${d}T00:00:00`).toLocaleDateString(getRegion()?.locale || undefined, { weekday: 'short', day: 'numeric' })}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">{drivers.map((d) => <tr key={d.id}><th scope="row" className="px-4 py-2 text-left font-semibold text-navy">{d.full_name}</th>{days.map((date) => (
             <td key={date} className="px-1 py-1.5"><select aria-label={`${d.full_name} ${date}`} value={cell(d, date)?.shift_id || ''} onChange={(e) => change(d, date, e.target.value)} className="w-full rounded-sm border border-slate-200 bg-white px-1 py-1.5 text-xs"><option value="">Off</option>{(shifts.data || []).filter((s) => s.is_active || s.id === cell(d, date)?.shift_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>))}</tr>)}</tbody></table>
       </Card>
