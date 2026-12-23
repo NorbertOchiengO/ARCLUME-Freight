@@ -86,3 +86,9 @@ Written, **not approved yet**. No code or migrations changed. Official Kenyan li
 - **UI:** the sign dialog replaces the document viewer instead of stacking on it; the run checklist reads "Cargo manifest signed"; "Cargo acknowledgement" is now only for reporting a problem.
 - **Sandbox-run:** `supabase/tests/run.sh` → workflows 166/166 (10 new "PAPERWORK" assertions replaying accept → manifest + dispatch note appear → sign both → dispatch sees the signature), isolation 188/188, regions 93/93; esbuild bundle OK; `npm test` 29/29. **Not run:** any screen in a browser, `npm run build`, a live Supabase project.
 - **Rollback notes** are at the top of the migration. Back up before `supabase db push`.
+
+## Post-Phase-2: uniform PDFs
+- New `supabase/functions/_shared/doc-pdf.ts`: dispatch note, delivery note, cargo manifest and proof of delivery (plus a generic layout for other types) now use the invoice design (logo, title, info panel, cards, navy table, orange rules, signature boxes, navy footer band).
+- `render-document-pdf` uses it; signatures are embedded as images; a POD shows the signatures of its source delivery note; dates use the organisation's region locale and time zone.
+- No migration. Redeploy: `supabase functions deploy render-document-pdf`. Existing PDFs of unsigned versions are cached (`pdf_path`) and keep the old look until a new version is issued; signed versions re-render.
+- Verified in sandbox only: layouts rendered from real DB documents with pdf-lib in Node; the Edge Function itself was parse-checked, not run (no Deno).

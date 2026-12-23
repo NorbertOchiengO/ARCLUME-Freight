@@ -3,52 +3,11 @@
 //     Everything done later with adminClient() is filtered by the document's org_id, which came from that RLS-checked read.
 //  2. Render the stored, immutable version content + signature images. Nothing is taken from the request body except ids.
 //  3. Store the PDF once per version in the private `documents` bucket (the DB only allows the first pdf_path attach) and return a short-lived signed URL.
-import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from 'npm:pdf-lib@1.17.1'
+import { PDFDocument } from 'npm:pdf-lib@1.17.1'
 import { adminClient, HttpError, requireCaller, userClient } from '../_shared/auth.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { renderInvoice } from '../_shared/invoice-pdf.ts'
-
-const NAVY = rgb(0.078, 0.149, 0.239); const ORANGE = rgb(0.949, 0.549, 0.157); const GREY = rgb(0.4, 0.45, 0.52)
-const M = 48; const W = 595.28; const H = 841.89
-
-const label = (k: string) => k.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
-const scalar = (v: unknown): string => (v === null || v === undefined || v === '' ? '—' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v))
-
-class Writer {
-  page: PDFPage; y = H - M
-  constructor(private doc: PDFDocument, private font: PDFFont, private bold: PDFFont, private footer: string) { this.page = this.newPage() }
-  newPage() { const p = this.doc.addPage([W, H]); this.y = H - M; p.drawText(this.footer, { x: M, y: 24, size: 7.5, font: this.font, color: GREY }); return (this.page = p) }
-  ensure(h: number) { if (this.y - h < M) this.newPage() }
-  wrap(text: string, size: number, width: number, font = this.font): string[] {
-    const out: string[] = []
-    for (const para of String(text).split('\n')) {
-      let line = ''
-      for (const w of para.split(/\s+/)) {
-        const t = line ? `${line} ${w}` : w
-        if (font.widthOfTextAtSize(t, size) > width && line) { out.push(line); line = w } else line = t
-      }
-      out.push(line)
-    }
-    return out
-  }
-  text(t: string, { size = 10, bold = false, color = rgb(0.1, 0.1, 0.12), indent = 0, gap = 3 } = {}) {
-    const f = bold ? this.bold : this.font
-    for (const l of this.wrap(t, size, W - 2 * M - indent, f)) { this.ensure(size + gap); this.y -= size; this.page.drawText(l.replace(/[^\x20-\x7E -ÿ£€]/g, '?'), { x: M + indent, y: this.y, size, font: f, color }); this.y -= gap }
-  }
-  rule() { this.ensure(10); this.y -= 6; this.page.drawLine({ start: { x: M, y: this.y }, end: { x: W - M, y: this.y }, thickness: 0.6, color: rgb(0.85, 0.87, 0.9) }); this.y -= 8 }
-  kv(k: string, v: unknown, indent = 0) { this.text(`${label(k)}: ${scalar(v)}`, { size: 9.5, indent }) }
-  tree(v: unknown, indent = 0, depth = 0) {
-    if (Array.isArray(v)) {
-      v.forEach((item, i) => {
-        if (item && typeof item === 'object') { this.text(`${i + 1}.`, { size: 9.5, bold: true, indent }); this.tree(item, indent + 12, depth + 1); this.y -= 2 } else this.text(`• ${scalar(item)}`, { size: 9.5, indent })
-      })
-    } else if (v && typeof v === 'object') {
-      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-        if (val && typeof val === 'object') { this.text(label(k), { size: 10, bold: true, indent, color: NAVY, gap: 2 }); this.tree(val, indent + 10, depth + 1) } else this.kv(k, val, indent)
-      }
-    }
-  }
-}
+import { Meta, renderOperationalDocument, Sig } from '../_shared/doc-pdf.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) })
@@ -58,7 +17,7 @@ Deno.serve(async (req) => {
     if (!document_id) throw new HttpError(400, 'document_id required')
 
     const sb = userClient(req)
-    const { data: d } = await sb.from('documents').select('id, org_id, reference, title, doc_type, status, current_version, shipment_id').eq('id', document_id).maybeSingle()
+    const { data: d } = await sb.from('documents').select('id, org_id, reference, title, doc_type, status, current_version, shipment_id, issued_by, issued_at, approved_by, approved_at').eq('id', document_id).maybeSingle()
     if (!d) throw new HttpError(404, 'Document not found')
     const vno = Number(version_no) || d.current_version
     const { data: v } = await sb.from('document_versions').select('id, version_no, content, content_hash, created_at, pdf_path').eq('document_id', document_id).eq('version_no', vno).maybeSingle()
@@ -100,33 +59,42 @@ Deno.serve(async (req) => {
       await renderInvoice(pdf, v.content, { reference: d.reference, version: v.version_no, hash: String(v.content_hash) })
       return await finish(pdf)
     }
-    const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-    const w = new Writer(pdf, font, bold, `${d.reference} · version ${v.version_no} · content hash ${String(v.content_hash).slice(0, 16)}… · generated ${new Date().toISOString()}`)
-
-    w.page.drawRectangle({ x: 0, y: H - 70, width: W, height: 70, color: NAVY })
-    w.page.drawRectangle({ x: 0, y: H - 74, width: W, height: 4, color: ORANGE })
-    w.page.drawText(co.name ?? 'ARCLUME Freight', { x: M, y: H - 38, size: 18, font: bold, color: rgb(1, 1, 1) })
-    w.page.drawText([co.address, co.email, co.phone].filter(Boolean).join('  ·  ').slice(0, 110), { x: M, y: H - 56, size: 8, font, color: rgb(0.8, 0.85, 0.92) })
-    w.y = H - 100
-    w.text(String(d.title ?? label(d.doc_type)), { size: 18, bold: true, color: NAVY, gap: 5 })
-    w.text(`${d.reference}   ·   Version ${v.version_no}   ·   Status: ${label(d.status)}`, { size: 9.5, color: GREY })
-    w.rule()
-    w.tree(v.content)
-    w.rule()
-
-    w.text('Signatures', { size: 12, bold: true, color: NAVY })
-    if (!forVersion.length) w.text('Not yet signed.', { size: 9.5, color: GREY })
-    for (const s of forVersion) {
-      w.ensure(90)
-      w.text(`${s.signer_name} (${label(s.signer_role)}) — ${new Date(s.signed_at).toISOString().replace('T', ' ').slice(0, 16)} UTC · ${s.verification_method}`, { size: 9.5, bold: true })
+    // Signatures: a proof of delivery carries no signatures of its own; the ones shown are those on the source delivery note (same org, RLS-checked).
+    type SigRow = { signer_name: string; signer_role: string; signed_at: string; signature_path: string | null; verification_method: string; content_hash: string; version_id: string }
+    let shown: SigRow[] = forVersion as SigRow[]
+    const content = v.content as { source_document?: string }
+    if (d.doc_type === 'proof_of_delivery' && content?.source_document) {
+      const { data: src } = await sb.from('documents').select('id, org_id, current_version').eq('reference', content.source_document).eq('org_id', d.org_id).maybeSingle()
+      if (src) {
+        const { data: sv } = await sb.from('document_versions').select('id').eq('document_id', src.id).eq('version_no', src.current_version).maybeSingle()
+        const { data: ss } = await sb.from('document_signatures').select('signer_name, signer_role, signed_at, signature_path, verification_method, content_hash, version_id').eq('document_id', src.id).order('signed_at')
+        shown = ((ss ?? []) as SigRow[]).filter((x) => x.version_id === sv?.id)
+      }
+    }
+    const sigImgs: Sig[] = []
+    for (const s of shown) {
+      let img = null
       if (s.signature_path) {
         const { data: blob } = await admin.storage.from(s.signer_role === 'recipient' ? 'delivery-evidence' : 'signatures').download(s.signature_path)
-        if (blob) { try { const img = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer())); const sc = Math.min(160 / img.width, 55 / img.height); w.ensure(60); w.page.drawImage(img, { x: M, y: w.y - img.height * sc, width: img.width * sc, height: img.height * sc }); w.y -= img.height * sc + 6 } catch { w.text('(signature image unavailable)', { size: 8, color: GREY }) } }
+        if (blob) { try { img = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer())) } catch { img = null } }
       }
-      w.text(`Signed content hash: ${s.content_hash}`, { size: 7.5, color: GREY })
+      sigImgs.push({ signer_name: s.signer_name, signer_role: s.signer_role, signed_at: s.signed_at, verification_method: s.verification_method, img })
     }
-    if (forVersion.some((s) => s.content_hash !== v.content_hash)) w.text('WARNING: a signature does not match this version’s content hash.', { size: 9, bold: true, color: rgb(0.7, 0.1, 0.1) })
-
+    // People and locale for the header: ids come from the RLS-checked document row; lookups are restricted to this organisation.
+    const ids = [d.issued_by, d.approved_by].filter(Boolean) as string[]
+    const names = new Map<string, string>()
+    if (ids.length) { const { data: ps } = await admin.from('profiles').select('id, full_name').in('id', ids); (ps ?? []).forEach((p: { id: string; full_name: string | null }) => names.set(p.id, p.full_name ?? '')) }
+    const { data: org } = await admin.from('organizations').select('region_code').eq('id', d.org_id).maybeSingle()
+    const { data: region } = org?.region_code ? await admin.from('region_profiles').select('locale, default_timezone').eq('code', org.region_code).maybeSingle() : { data: null }
+    const { data: ops } = await admin.from('organization_settings').select('value').eq('org_id', d.org_id).eq('key', 'operations').maybeSingle()
+    const tz = (ops?.value as { timezone?: string } | undefined)?.timezone ?? region?.default_timezone ?? 'UTC'
+    const meta: Meta = {
+      reference: d.reference, title: String(d.title ?? ''), docType: d.doc_type, status: d.status, version: v.version_no, hash: String(v.content_hash),
+      issuedAt: d.issued_at, issuedBy: d.issued_by ? names.get(d.issued_by) || null : null, approvedAt: d.approved_at, approvedBy: d.approved_by ? names.get(d.approved_by) || null : null,
+      locale: region?.locale ?? 'en-GB', timeZone: tz,
+    }
+    try { new Intl.DateTimeFormat('en', { timeZone: meta.timeZone }) } catch { meta.timeZone = 'UTC' }
+    await renderOperationalDocument(pdf, { ...(v.content as object), company: { ...co, ...(((v.content as { company?: object }).company) ?? {}) } }, meta, sigImgs)
     return await finish(pdf)
   } catch (e) {
     if (e instanceof HttpError) return json(req, { error: e.message }, e.status)
