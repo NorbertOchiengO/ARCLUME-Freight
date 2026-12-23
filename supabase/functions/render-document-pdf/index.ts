@@ -70,18 +70,27 @@ Deno.serve(async (req) => {
       if (error) throw new HttpError(500, 'Could not sign the file URL')
       return data.signedUrl
     }
-    if (v.pdf_path) return json(req, { url: await sign(v.pdf_path), cached: true })
-
     const { data: sigs } = await sb.from('document_signatures').select('signer_name, signer_role, signed_at, signature_path, verification_method, content_hash, version_id').eq('document_id', document_id).order('signed_at')
     const forVersion = (sigs ?? []).filter((s) => s.version_id === v.id)
+    // A stored PDF is only reusable while the version has no signatures: signatures are added to the SAME version after it is issued,
+    // so a PDF cached before signing would otherwise never show them. Signed renders are stored per signature count.
+    const signedName = `v${v.version_no}-s${forVersion.length}.pdf`
+    const signedPath = `${d.org_id}/${d.id}/${signedName}`
+    if (forVersion.length === 0 && v.pdf_path) return json(req, { url: await sign(v.pdf_path), cached: true })
+    if (forVersion.length > 0) {
+      const { data: found } = await admin.storage.from('documents').list(`${d.org_id}/${d.id}`, { search: signedName })
+      if (found?.some((f) => f.name === signedName)) return json(req, { url: await sign(signedPath), cached: true })
+    }
     const { data: company } = await admin.from('organization_settings').select('value').eq('org_id', d.org_id).eq('key', 'company').maybeSingle()
     const co = (company?.value ?? {}) as Record<string, string>
 
     async function finish(doc: PDFDocument) {
       const bytes = await doc.save()
-      const path = `${d.org_id}/${d.id}/v${v.version_no}.pdf`
-      const { error: upErr } = await admin.storage.from('documents').upload(path, bytes, { contentType: 'application/pdf', upsert: false })
+      const signed = forVersion.length > 0
+      const path = signed ? signedPath : `${d.org_id}/${d.id}/v${v.version_no}.pdf`
+      const { error: upErr } = await admin.storage.from('documents').upload(path, bytes, { contentType: 'application/pdf', upsert: signed })
       if (upErr && !/exists|duplicate/i.test(upErr.message)) throw new HttpError(500, 'Could not store the PDF')
+      if (signed) return json(req, { url: await sign(path) })
       // The database permits only the first attach of pdf_path to an immutable version.
       await admin.from('document_versions').update({ pdf_path: path, pdf_generated_at: new Date().toISOString() }).eq('id', v.id).eq('org_id', d.org_id).is('pdf_path', null)
       return json(req, { url: await sign(path) })

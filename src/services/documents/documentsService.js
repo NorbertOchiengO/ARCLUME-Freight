@@ -13,6 +13,8 @@ export async function listDocuments({ type, status, search, page = 1, pageSize =
 }
 export const getDocument = (id) => unwrap(fromOrg('documents').select('*, drivers!documents_assigned_driver_id_fkey(driver_code, profiles!drivers_profile_id_fkey(full_name)), shipments!documents_shipment_id_fkey(reference, id), customers!documents_customer_id_fkey(name)').eq('id', id).single())
 export const documentVersions = (id) => unwrap(fromOrg('document_versions').select('*, profiles!created_by(full_name)').eq('document_id', id).order('version_no', { ascending: false }))
+/** Version ids -> numbers (drivers cannot read the author's profile, so this is leaner than documentVersions). */
+export const documentVersionNumbers = (id) => unwrap(fromOrg('document_versions').select('id, version_no').eq('document_id', id))
 export const documentSignatures = (id) => unwrap(fromOrg('document_signatures').select('*').eq('document_id', id).order('signed_at'))
 export const deliveryNoteFor = (docId) => unwrap(fromOrg('delivery_notes').select('*').eq('document_id', docId).maybeSingle())
 export const dispatchNoteForDoc = (docId) => unwrap(fromOrg('dispatch_notes').select('*').eq('document_id', docId).maybeSingle())

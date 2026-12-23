@@ -9,8 +9,7 @@ import { createGpsTracker, currentPosition } from '../../services/tracking/gpsTr
 import { navigationUrl } from '../../lib/geo.js'
 import { fmtRelative, fmtTime } from '../../lib/format.js'
 import { DELAY_CAUSES, SHIPMENT_STATUS } from '../../lib/status.js'
-import { Alert, Badge, Btn, Card, EmptyState, ErrorState, Field, FormGrid, Modal, PhotoPicker, SignaturePad, Skeleton, StatusBadge, UnitField } from '../../components/app/index.js'
-import { Checkbox } from '../../components/app/Field.jsx'
+import { Alert, Badge, Btn, Card, Checkbox, EmptyState, ErrorState, Field, FormGrid, Modal, PhotoPicker, SignaturePad, Skeleton, StatusBadge, UnitField } from '../../components/app/index.js'
 import { Big, Row, Section, StaleNote } from './ui.jsx'
 import { ownPath } from '../../services/supabase/helpers.js'
 
@@ -39,6 +38,8 @@ function DeliveryWizard({ trip, shipment, onClose, onDone }) {
   const total = shipment.total_packages || 0
   const [f, setF] = useState({ outcome: 'delivered', delivered: total, rejected: 0, cargo_condition: 'good', recipient_name: shipment.consignee_name || '', recipient_phone: shipment.consignee_phone || '', remarks: '', code: '' })
   const [method, setMethod] = useState('signature')
+  const items = shipment.cargo || []
+  const [chk, setChk] = useState({ inspected: false, condition: false, items: {} })
   const [sigEmpty, setSigEmpty] = useState(true)
   const [photos, setPhotos] = useState([])
   const [busy, setBusy] = useState(false)
@@ -47,8 +48,12 @@ function DeliveryWizard({ trip, shipment, onClose, onDone }) {
   const delivered = failed ? 0 : Number(f.delivered); const rejected = failed ? 0 : Number(f.rejected)
   const missing = failed ? total : total - delivered - rejected
   const mismatch = !failed && (missing < 0 || (f.outcome === 'delivered' && (rejected > 0 || missing > 0)))
-  const proof = failed || (method === 'signature' ? !sigEmpty : f.code.trim().length >= 4)
-  const ok = !mismatch && proof && (failed ? f.remarks.trim().length >= 3 : f.recipient_name.trim().length >= 2 && delivered > 0)
+  // The recipient inspects first; only then can they sign. A ticked row means "this matches what was ordered".
+  const goodsMatch = items.every((i) => chk.items[i.id] === true)
+  const inspectionDone = failed || (chk.inspected && chk.condition)
+  const proof = failed || (inspectionDone && (method === 'signature' ? !sigEmpty : f.code.trim().length >= 4))
+  const needsRemarks = !failed && !goodsMatch && f.remarks.trim().length < 3
+  const ok = !mismatch && proof && !needsRemarks && (failed ? f.remarks.trim().length >= 3 : f.recipient_name.trim().length >= 2 && delivered > 0)
 
   async function submit() {
     setBusy(true)
@@ -59,7 +64,7 @@ function DeliveryWizard({ trip, shipment, onClose, onDone }) {
       const evidence = photos.map((p, i) => { const path = ownPath(profile.id, `ev-${cid}-${i}.jpg`); uploads.push({ bucket: 'delivery-evidence', path, blob: p }); return path })
       const usesCode = !failed && method === 'code'
       const r = await perform('submit_delivery', { p: { trip_id: trip.id, shipment_id: shipment.id, outcome: f.outcome, delivered_quantity: delivered, rejected_quantity: rejected, missing_quantity: Math.max(0, missing),
-        cargo_condition: f.cargo_condition, recipient_name: f.recipient_name, recipient_phone: f.recipient_phone, remarks: f.remarks, verification_code: usesCode ? f.code : null, recipient_signature_path: sigPath, evidence_paths: evidence, client_submission_id: cid } },
+        cargo_condition: f.cargo_condition, recipient_name: f.recipient_name, recipient_phone: f.recipient_phone, remarks: f.remarks, verification_code: usesCode ? f.code : null, recipient_signature_path: sigPath, recipient_checks: failed ? null : { inspected: chk.inspected, condition_checked: chk.condition, goods_match: goodsMatch, items: items.map((i) => ({ id: i.id, ok: chk.items[i.id] === true })) }, evidence_paths: evidence, client_submission_id: cid } },
         { label: `Delivery ${shipment.reference}`, uploads, queueable: !usesCode })
       toast[r.queued ? 'warning' : 'success'](r.queued ? 'Delivery saved on this device — not yet synced.' : 'Delivery submitted for review')
       onDone(); onClose()
@@ -77,12 +82,24 @@ function DeliveryWizard({ trip, shipment, onClose, onDone }) {
         </FormGrid>}
         {mismatch && <Alert tone="warning">{f.outcome === 'delivered' ? 'Rejected or missing items mean this is a partial delivery.' : 'Quantities exceed the shipment total.'}</Alert>}
         {!failed && <Field as="select" label="Condition on delivery" value={f.cargo_condition} onChange={set('cargo_condition')} options={[['good', 'Good'], ['minor_damage', 'Minor damage'], ['major_damage', 'Major damage'], ['wet', 'Wet'], ['other', 'Other']].map(([value, label]) => ({ value, label }))} />}
+        {!failed && (
+          <fieldset className="rounded-sm border-2 border-orange-300 bg-orange-50/40 p-3">
+            <legend className="px-1 text-sm font-bold text-navy">Hand the device to the recipient — inspect before signing</legend>
+            <p className="mb-2 text-sm text-slate">The recipient checks the shipment, how it looks, and whether these are the goods they ordered. They can only sign after this.</p>
+            {items.length > 0 && <ul className="mb-2 divide-y divide-line rounded-sm border border-line bg-white">{items.map((i) => (
+              <li key={i.id} className="px-3 py-2"><Checkbox checked={chk.items[i.id] === true} onChange={(e) => setChk((x) => ({ ...x, items: { ...x.items, [i.id]: e.target.checked } }))} label={`${i.quantity}× ${i.description} — present and as ordered`} /></li>))}</ul>}
+            <div className="space-y-2">
+              <Checkbox checked={chk.inspected} onChange={(e) => setChk((x) => ({ ...x, inspected: e.target.checked }))} label="I have inspected the shipment: the packages, labels and seals" />
+              <Checkbox checked={chk.condition} onChange={(e) => setChk((x) => ({ ...x, condition: e.target.checked }))} label={`I agree the condition recorded above (${({ good: 'Good', minor_damage: 'Minor damage', major_damage: 'Major damage', wet: 'Wet', other: 'Other' })[f.cargo_condition]}) is correct`} />
+            </div>
+            {!goodsMatch && items.length > 0 && <Alert className="mt-2" tone="warning">Something isn’t ticked, so it is recorded as not matching the order. Explain what is wrong in Remarks below.</Alert>}
+          </fieldset>)}
         {!failed && <FormGrid><Field label="Recipient name" required value={f.recipient_name} onChange={set('recipient_name')} /><Field label="Recipient phone" type="tel" value={f.recipient_phone} onChange={set('recipient_phone')} /></FormGrid>}
-        <Field as="textarea" label={failed ? 'Why could it not be delivered?' : 'Remarks (optional)'} required={failed} value={f.remarks} onChange={set('remarks')} />
+        <Field as="textarea" label={failed ? 'Why could it not be delivered?' : goodsMatch ? 'Remarks (optional)' : 'Remarks — what does not match the order?'} required={failed || !goodsMatch} value={f.remarks} onChange={set('remarks')} />
         {!failed && (
           <fieldset><legend className="mb-2 text-sm font-semibold text-navy">Recipient confirmation</legend>
             <div className="mb-3 flex gap-2" role="radiogroup">{[['signature', 'Signature'], ['code', 'Delivery code']].map(([k, l]) => <Btn key={k} role="radio" aria-checked={method === k} variant={method === k ? 'secondary' : 'outline'} onClick={() => setMethod(k)}>{l}</Btn>)}</div>
-            {method === 'signature' ? <SignaturePad ref={pad} onChange={setSigEmpty} label="Recipient signs here" /> : <Field label="6-digit code from the recipient" inputMode="numeric" value={f.code} onChange={set('code')} hint="Checked by the server — needs a connection." />}
+            {!inspectionDone ? <p className="rounded-sm bg-slate/10 p-3 text-sm text-slate">Complete the inspection above to unlock the signature.</p> : method === 'signature' ? <SignaturePad ref={pad} onChange={setSigEmpty} label="Recipient signs here" /> : <Field label="6-digit code from the recipient" inputMode="numeric" value={f.code} onChange={set('code')} hint="Checked by the server — needs a connection." />}
           </fieldset>)}
         <div><p className="mb-2 text-sm font-semibold text-navy">Photos (optional)</p><PhotoPicker value={photos} onChange={setPhotos} /></div>
       </div>

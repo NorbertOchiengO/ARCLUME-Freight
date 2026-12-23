@@ -11,13 +11,14 @@ import { ASSIGNMENT_STATUS, DOC_STATUS_VIEW, DOC_TYPES, SHIPMENT_STATUS, docStat
 import { Alert, Badge, Btn, Card, Checkbox, ErrorState, Field, Modal, Skeleton, StatusBadge } from '../../components/app/index.js'
 import MapView from '../../components/app/MapView.jsx'
 import { Big, Row, Section, StaleNote } from './ui.jsx'
-import SignDocument from './SignDocument.jsx'
+import DocumentView from './DocumentView.jsx'
+import { signGate } from './docGate.js'
 
 export default function AssignmentDetail() {
   const { id } = useParams()
   const b = useDriverBundle()
   const toast = useToast()
-  const [sign, setSign] = useState(null)
+  const [viewId, setViewId] = useState(null)
   const [ack, setAck] = useState({ checked: false, notes: '', discrepancies: '' })
   const [busy, setBusy] = useState(false)
   const [declining, setDeclining] = useState(false)
@@ -95,13 +96,11 @@ export default function AssignmentDetail() {
       <Section title="Documents">
         {docs.length === 0 ? <p className="text-sm text-slate">Dispatch hasn’t issued documents yet.</p> : <ul className="space-y-2">{docs.map((d) => (
           <li key={d.id} className="rounded-sm border border-line bg-white p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-navy">{DOC_TYPES[d.doc_type]} <span className="font-mono text-xs text-slate">{d.reference}</span></span><StatusBadge status={docStatusKey(d)} map={DOC_STATUS_VIEW} /></div>
+            <button type="button" onClick={() => setViewId(d.id)} className="flex w-full flex-wrap items-center justify-between gap-2 text-left" aria-label={`Open ${DOC_TYPES[d.doc_type]} ${d.reference}`}><span className="font-semibold text-navy">{DOC_TYPES[d.doc_type]} <span className="font-mono text-xs text-slate">{d.reference}</span></span><StatusBadge status={docStatusKey(d)} map={DOC_STATUS_VIEW} /></button>
             {d.review_note && <p className="mt-1 text-sm text-red-800">Note from dispatch: {d.review_note}</p>}
-            {d.requires_driver_signature && d.status === 'issued' && (d.doc_type === 'dispatch_note' && a.driver_response !== 'accepted'
-              ? <p className="mt-2 text-sm text-slate">Accept the run first, then you can sign this.</p>
-              : d.doc_type === 'delivery_note' && !a.shipments.find((x) => x.id === d.shipment_id)?.delivery?.submitted_at
-              ? <p className="mt-2 text-sm text-slate">You sign this after you deliver. Record the delivery on the Journey screen when you arrive, then come back here to sign.</p>
-              : <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setSign(d)}>Review & sign</Btn>)}
+            {(() => { const g = signGate(d, a); return g.can
+              ? <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setViewId(d.id)}>Review & sign</Btn>
+              : g.hint ? <p className="mt-2 text-sm text-slate">{g.hint}</p> : <button type="button" onClick={() => setViewId(d.id)} className="mt-1 text-sm font-medium text-navy-2 underline">View document</button> })()}
             {d.status === 'issued' && !d.requires_driver_signature && <p className="mt-1 text-sm text-slate">{d.doc_type === 'cargo_manifest' ? 'This is the cargo list. You confirm it with “Cargo acknowledgement” further down — no signature needed.' : 'For your information — no signature needed.'}</p>}
             {['signed', 'submitted'].includes(d.status) && <p className="mt-1 text-sm text-slate">Signed — waiting for dispatch approval.</p>}
           </li>))}</ul>}
@@ -142,7 +141,7 @@ export default function AssignmentDetail() {
           <p className="mt-2 text-xs text-slate">Dispatch is notified straight away and will reassign or cancel the run.</p>
         </Modal>)}
 
-      {sign && <SignDocument doc={sign} onClose={() => setSign(null)} onDone={b.reload} />}
+      {viewId && docs.find((d) => d.id === viewId) && <DocumentView doc={docs.find((d) => d.id === viewId)} run={a} gate={signGate(docs.find((d) => d.id === viewId), a)} onClose={() => setViewId(null)} onChanged={() => b.reload()} />}
     </>
   )
 }

@@ -12,7 +12,7 @@ export default function Assignments() {
   const rows = b.data.assignments
   return (
     <>
-      <Big>My runs</Big><StaleNote stale={b.stale} savedAt={b.savedAt} />
+      <Big>My runs</Big><Link to="/driver/documents" className="-mt-2 mb-4 inline-block text-sm font-semibold text-navy-2 underline">My documents</Link><StaleNote stale={b.stale} savedAt={b.savedAt} />
       {rows.length === 0 ? <EmptyState title="No runs yet" text="Runs assigned to you by dispatch appear here." /> : (
         <ul className="space-y-3">{rows.map((a) => (
           <li key={a.id}><Link to={`/driver/assignments/${a.id}`} className="block rounded-sm border border-line bg-white p-4 shadow-card">

@@ -6,6 +6,10 @@
 \set ON_ERROR_STOP off
 \ir helpers.sql
 
+-- Runs a statement and returns its error message (or 'NO ERROR'), so a test can check WHY something was refused.
+create or replace function t.msg_of(p_sql text) returns text language plpgsql as $$
+begin execute p_sql; return 'NO ERROR'; exception when others then return sqlerrm; end $$;
+
 -- Helper: run the full operational flow for one shipment (assign -> dispatch -> deliver)
 create function t.flow(p_ship uuid, p_driver_email text, p_driver uuid, p_vehicle uuid, p_start timestamptz, p_qty int, p_finish boolean default true) returns uuid
 language plpgsql as $$
@@ -28,7 +32,7 @@ begin
   if not p_finish then return v_trip; end if;
   perform public.record_arrival(v_trip, p_ship, 52.48, -1.89, 8);
   select document_id into v_dnote from public.delivery_notes where shipment_id = p_ship;
-  perform public.submit_delivery(jsonb_build_object('trip_id', v_trip, 'shipment_id', p_ship, 'outcome', 'delivered', 'delivered_quantity', p_qty,
+  perform public.submit_delivery(jsonb_build_object('trip_id', v_trip, 'shipment_id', p_ship, 'recipient_checks', jsonb_build_object('inspected', true, 'condition_checked', true, 'goods_match', true, 'items', '[]'::jsonb), 'outcome', 'delivered', 'delivered_quantity', p_qty,
       'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'recipient_phone', '+44 121 555 0000', 'cargo_condition', 'good',
       'recipient_signature_path', app.my_driver_org() || '/' || v_uid || '/recipient-' || p_ship || '.png', 'evidence_paths', jsonb_build_array(app.my_driver_org() || '/' || v_uid || '/photo1.jpg'),
       'client_submission_id', gen_random_uuid()));
@@ -201,11 +205,29 @@ select t.fails('delivery note cannot be signed before details are submitted', fo
 select t.fails('full delivery with rejected quantity is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 18, 'rejected_quantity', 2, 'recipient_name', 'X', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/r.png'))$$, :'trip'));
 select t.fails('delivery without recipient acknowledgement is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 20, 'recipient_name', 'X'))$$, :'trip'));
 select t.fails('wrong verification code is refused', format($$select public.submit_delivery(jsonb_build_object('trip_id', %L, 'shipment_id', 'a0000000-0000-4000-8000-000000000001', 'outcome', 'delivered', 'delivered_quantity', 20, 'recipient_name', 'X', 'verification_code', '000000x'))$$, :'trip'));
-select public.submit_delivery(jsonb_build_object('trip_id', :'trip'::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0,
+select format($$select public.submit_delivery(jsonb_build_object('trip_id', %L::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'cargo_condition', 'good', 'verification_code', '000000'))$$, :'trip') as q \gset
+select t.msg_of(:'q') as m \gset
+select t.ok('delivery without recipient inspection is refused', :'m' like '%must inspect the shipment%');
+select format($$select public.submit_delivery(jsonb_build_object('trip_id', %L::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'cargo_condition', 'good', 'verification_code', '000000', 'recipient_checks', jsonb_build_object('inspected', false, 'condition_checked', true, 'goods_match', true)))$$, :'trip') as q \gset
+select t.msg_of(:'q') as m \gset
+select t.ok('inspection not confirmed is refused', :'m' like '%confirm they have inspected%');
+select format($$select public.submit_delivery(jsonb_build_object('trip_id', %L::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'cargo_condition', 'good', 'verification_code', '000000', 'recipient_checks', jsonb_build_object('inspected', true, 'condition_checked', false, 'goods_match', true)))$$, :'trip') as q \gset
+select t.msg_of(:'q') as m \gset
+select t.ok('condition not confirmed is refused', :'m' like '%condition of the goods%');
+select format($$select public.submit_delivery(jsonb_build_object('trip_id', %L::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'cargo_condition', 'good', 'verification_code', '000000', 'recipient_checks', jsonb_build_object('inspected', true, 'condition_checked', true)))$$, :'trip') as q \gset
+select t.msg_of(:'q') as m \gset
+select t.ok('goods-match answer is required', :'m' like '%goods match what was ordered%');
+select format($$select public.submit_delivery(jsonb_build_object('trip_id', %L::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0, 'recipient_name', 'R. Receiver', 'cargo_condition', 'good', 'verification_code', '000000', 'recipient_checks', jsonb_build_object('inspected', true, 'condition_checked', true, 'goods_match', false)))$$, :'trip') as q \gset
+select t.msg_of(:'q') as m \gset
+select t.ok('goods that do not match need an explanation', :'m' like '%does not match the order%');
+select public.submit_delivery(jsonb_build_object('trip_id', :'trip'::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'recipient_checks', jsonb_build_object('inspected', true, 'condition_checked', true, 'goods_match', true, 'items', '[]'::jsonb), 'outcome', 'delivered', 'delivered_quantity', 20, 'rejected_quantity', 0,
    'recipient_name', 'R. Receiver', 'recipient_phone', '+44 121 555 0000', 'cargo_condition', 'good', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/recipient.png',
    'evidence_paths', jsonb_build_array(app.my_driver_org() || '/' || auth.uid() || '/photo.jpg', 'someone-else/photo.jpg'), 'client_submission_id', '22222222-2222-4222-8222-222222222222'::uuid)) as ds \gset
 select t.ok('foreign-folder evidence paths are discarded', (select cardinality(evidence_paths) = 1 from public.delivery_notes where document_id = :'dnote'));
-select t.ok('delivery submission is idempotent', (select public.submit_delivery(jsonb_build_object('trip_id', :'trip'::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'outcome', 'delivered', 'delivered_quantity', 20,
+select t.root();
+select t.ok('inspection results are stored and copied into the document version', (select dn.recipient_checks ->> 'goods_match' = 'true' and (d.content #>> '{delivery,recipient_checks,inspected}') = 'true' from public.delivery_notes dn join public.documents d on d.id = dn.document_id where dn.shipment_id = 'a0000000-0000-4000-8000-000000000001'));
+select t.login('john.mwangi@arclume.test');
+select t.ok('delivery submission is idempotent', (select public.submit_delivery(jsonb_build_object('trip_id', :'trip'::uuid, 'shipment_id', 'a0000000-0000-4000-8000-000000000001'::uuid, 'recipient_checks', jsonb_build_object('inspected', true, 'condition_checked', true, 'goods_match', true, 'items', '[]'::jsonb), 'outcome', 'delivered', 'delivered_quantity', 20,
    'recipient_name', 'R. Receiver', 'recipient_signature_path', app.my_driver_org() || '/' || auth.uid() || '/recipient.png', 'client_submission_id', '22222222-2222-4222-8222-222222222222'::uuid)) = :'dnote'::uuid));
 select t.ok('a new document version captured the delivery details', (select current_version >= 2 and content #>> '{delivery,recipient_name}' = 'R. Receiver' from public.documents where id = :'dnote'));
 select public.driver_sign_document(:'dnote', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig2.png', 52.48, -1.89, gen_random_uuid());

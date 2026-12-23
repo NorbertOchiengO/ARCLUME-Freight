@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useQuery } from '../../hooks/useQuery.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
 import { useAction } from '../../hooks/useAction.js'
-import { approveDocument, createDocument, documentPdfUrl, documentSignatures, documentVersions, getDocument, listDocuments, rejectDocument, reviseDocument, signatureUrl } from '../../services/documents/documentsService.js'
+import { approveDocument, createDocument, documentPdfUrl, documentSignatures, documentVersions, evidenceUrl, getDocument, listDocuments, rejectDocument, reviseDocument, signatureUrl } from '../../services/documents/documentsService.js'
 import { listShipments } from '../../services/shipments/shipmentsService.js'
 import { listAssignments } from '../../services/dispatch/dispatchService.js'
 import { fmtDateTime } from '../../lib/format.js'
@@ -16,7 +16,7 @@ const PAGE = 25
 const STAFF_CREATABLE = ['delivery_note', 'cargo_manifest', 'quotation']
 
 function Signature({ s }) {
-  const { data } = useQuery(() => (s.signature_path ? signatureUrl(s.signature_path) : Promise.resolve(null)), [s.id])
+  const { data } = useQuery(() => (s.signature_path ? (s.signer_role === 'recipient' ? evidenceUrl(s.signature_path) : signatureUrl(s.signature_path)) : Promise.resolve(null)), [s.id])
   return (
     <li className="rounded-sm border border-line p-3 text-sm">
       <p className="font-semibold text-navy">{s.signer_name} <Badge>{s.signer_role}</Badge></p>

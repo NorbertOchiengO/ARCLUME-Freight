@@ -29,7 +29,7 @@ const admin = {
   Reports: A('Reports'), Settings: A('Settings'),
 }
 const driver = {
-  Today: D('Today'), Assignments: D('Assignments'), AssignmentDetail: D('AssignmentDetail'), Journey: D('Journey'),
+  Today: D('Today'), Assignments: D('Assignments'), AssignmentDetail: D('AssignmentDetail'), Journey: D('Journey'), Documents: D('Documents'),
   Incidents: D('Incidents'), Expenses: D('Expenses'), Attendance: D('Attendance'), Profile: D('Profile'), Notifications: D('Notifications'),
 }
 
@@ -82,6 +82,7 @@ export default function App() {
                     <Route index element={<driver.Today />} />
                     <Route path="assignments" element={<driver.Assignments />} />
                     <Route path="assignments/:id" element={<driver.AssignmentDetail />} />
+                    <Route path="documents" element={<driver.Documents />} />
                     <Route path="journey" element={<driver.Journey />} />
                     <Route path="incidents" element={<driver.Incidents />} />
                     <Route path="expenses" element={<driver.Expenses />} />
