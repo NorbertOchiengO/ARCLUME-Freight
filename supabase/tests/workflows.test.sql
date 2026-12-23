@@ -17,6 +17,7 @@ begin
   select id into v_trip from public.trips where assignment_id = v_asg;
   perform t.login(p_driver_email);
   perform public.acknowledge_cargo(v_asg, 'All present', null);
+  perform public.respond_assignment(v_asg, true, null);
   perform public.driver_sign_document(v_dsp, 'Test Driver', app.my_driver_org() || '/' || auth.uid() || '/sig-dsp-' || v_dsp || '.png', 53.48, -2.24, gen_random_uuid());
   perform t.login('dispatch@arclume.test');
   perform public.update_dispatch_checklist(v_dsp, '{"cargo_loaded":true,"seals_verified":true,"vehicle_inspected":true,"paperwork_attached":true}');
@@ -121,6 +122,30 @@ select t.ok('driver can see the dispatch note assigned to them', (select count(*
 select t.ok('driver bundle contains the assignment & cargo', (select jsonb_array_length(public.driver_bundle() -> 'assignments') = 1 and (public.driver_bundle() #>> '{assignments,0,shipments,0,total_packages}')::int = 20));
 select t.fails('driver cannot start journey before dispatch is confirmed', format($$select public.start_trip((select id from public.trips where assignment_id = %L))$$, :'asg'));
 select public.acknowledge_cargo(:'asg', 'Counted and inspected', null) is not null as acked \gset
+select t.fails('driver cannot sign the dispatch note before accepting the run', format($$select public.driver_sign_document(%L, 'John', %L)$$, :'dsp', app.my_driver_org() || '/x/sig.png'));
+select t.fails('declining needs a reason', format($$select public.respond_assignment(%L, false, ' ')$$, :'asg'));
+select t.ok('a new run starts as pending', (select driver_response = 'pending' from public.assignments where id = :'asg'));
+select public.respond_assignment(:'asg', false, 'Truck has a flat tyre') as declined \gset
+select t.ok('declining is recorded with its reason', (select driver_response = 'declined' and driver_decline_reason = 'Truck has a flat tyre' and driver_responded_at is not null from public.assignments where id = :'asg'));
+select t.ok('driver bundle shows the declined state', (public.driver_bundle() #>> '{assignments,0,driver_response}') = 'declined');
+select t.fails('a declined run cannot be signed', format($$select public.driver_sign_document(%L, 'John', %L)$$, :'dsp', app.my_driver_org() || '/x/sig.png'));
+select t.login('amina.okoye@arclume.test');
+select t.fails('another driver cannot respond to this run', format($$select public.respond_assignment(%L, true, null)$$, :'asg'));
+select t.login('dispatch@arclume.test');
+select t.ok('dispatch is notified of the decline', (select count(*) >= 1 from public.notifications where type = 'run_declined' and user_id = auth.uid()));
+select t.ok('dispatch checks flag the missing acceptance', (select not (x ->> 'ok')::boolean from jsonb_array_elements(public.get_dispatch_checks(:'asg')) x where x ->> 'code' = 'driver_accepted'));
+select t.login('john.mwangi@arclume.test');
+select public.respond_assignment(:'asg', true, null) as accepted \gset
+select t.ok('driver can change their mind and accept', (select driver_response = 'accepted' and driver_decline_reason is null from public.assignments where id = :'asg'));
+select t.root();
+begin;
+update public.assignments set driver_id = 'd0000000-0000-4000-8000-000000000003' where id = :'asg';
+select (driver_response = 'pending' and driver_responded_at is null) as reset_ok from public.assignments where id = :'asg' \gset
+rollback;
+select t.ok('reassigning to another driver resets the response to pending', :'reset_ok');
+select t.login('dispatch@arclume.test');
+select t.ok('dispatch checks pass the acceptance check once accepted', (select (x ->> 'ok')::boolean from jsonb_array_elements(public.get_dispatch_checks(:'asg')) x where x ->> 'code' = 'driver_accepted'));
+select t.login('john.mwangi@arclume.test');
 select t.fails('driver cannot sign with a path in someone else''s folder', format($$select public.driver_sign_document(%L, 'John', %L)$$, :'dsp', 'other-user/sig.png'));
 select public.driver_sign_document(:'dsp', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig.png', 53.48, -2.24, '11111111-1111-4111-8111-111111111111') as sig \gset
 select t.ok('signature is idempotent for offline replays', public.driver_sign_document(:'dsp', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig.png', 53.48, -2.24, '11111111-1111-4111-8111-111111111111') = :'sig'::uuid);

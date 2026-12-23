@@ -10,7 +10,7 @@ import { listAvailableVehicles } from '../../services/vehicles/vehiclesService.j
 import { unassignedShipments } from '../../services/shipments/shipmentsService.js'
 import { listRoutes } from '../../services/routes/routesService.js'
 import { fmtDateTime, fmtKg, fromLocalInput, toLocalInput } from '../../lib/format.js'
-import { ASSIGNMENT_STATUS, DOC_STATUS, SHIPMENT_STATUS } from '../../lib/status.js'
+import { ASSIGNMENT_STATUS, DOC_STATUS, DRIVER_RESPONSE, SHIPMENT_STATUS } from '../../lib/status.js'
 import { ErrorState, Alert, Badge, Btn, Card, Checkbox, ConfirmDialog, DataTable, Drawer, EmptyState, Field, FormGrid, Modal, PageHeader, StatusBadge, Tabs } from '../../components/app/index.js'
 
 const GROUPS = { upcoming: ['planned', 'confirmed'], active: ['active'], past: ['completed', 'cancelled'] }
@@ -114,6 +114,8 @@ function RunDrawer({ id, onClose, onChanged }) {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2"><StatusBadge status={r.status} map={ASSIGNMENT_STATUS} /><span className="text-sm text-slate">{fmtDateTime(r.scheduled_start)} → {fmtDateTime(r.scheduled_end)}</span></div>
         {r.cancel_reason && <Alert tone="warning" title="Cancelled">{r.cancel_reason}</Alert>}
+        {open && r.driver_response === 'declined' && <Alert tone="warning" title="Driver declined this run">“{r.driver_decline_reason}”. Reassign it to another driver or cancel it.</Alert>}
+        {open && r.driver_response === 'pending' && <Alert tone="info" title="Waiting for the driver to accept">The driver can’t sign the dispatch note until they accept.</Alert>}
         {r.delivery_instructions && <p className="text-sm"><strong>Instructions:</strong> {r.delivery_instructions}</p>}
         <section><h3 className="mb-2 font-bold text-navy">Shipments</h3>
           <ul className="divide-y divide-line rounded-sm border border-line">{r.shipments.map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"><a className="font-semibold text-navy underline" href={`/admin/shipments/${s.id}`}>{s.reference}</a><span>{s.destination_name}</span><span>{fmtKg(s.total_weight_kg)}</span><StatusBadge status={s.status} map={SHIPMENT_STATUS} /></li>)}</ul></section>
@@ -153,6 +155,7 @@ export default function Dispatch() {
     { key: 'window', header: 'Window', render: (r) => `${fmtDateTime(r.scheduled_start)} → ${fmtDateTime(r.scheduled_end)}` },
     { key: 'shipments', header: 'Shipments', render: (r) => r.shipments?.length || 0, align: 'right' },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} map={ASSIGNMENT_STATUS} /> },
+    { key: 'driver_response', header: 'Driver', render: (r) => (['planned', 'confirmed'].includes(r.status) ? <StatusBadge status={r.driver_response} map={DRIVER_RESPONSE} /> : '—') },
   ]
   return (
     <>

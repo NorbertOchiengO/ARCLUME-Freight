@@ -8,7 +8,7 @@ import { perform } from '../../services/offline/driverActions.js'
 import { navigationUrl } from '../../lib/geo.js'
 import { fmtDateTime, fmtKg, fmtKm } from '../../lib/format.js'
 import { ASSIGNMENT_STATUS, DOC_STATUS_VIEW, DOC_TYPES, SHIPMENT_STATUS, docStatusKey } from '../../lib/status.js'
-import { Alert, Badge, Btn, Card, Checkbox, ErrorState, Field, Skeleton, StatusBadge } from '../../components/app/index.js'
+import { Alert, Badge, Btn, Card, Checkbox, ErrorState, Field, Modal, Skeleton, StatusBadge } from '../../components/app/index.js'
 import MapView from '../../components/app/MapView.jsx'
 import { Big, Row, Section, StaleNote } from './ui.jsx'
 import SignDocument from './SignDocument.jsx'
@@ -20,6 +20,8 @@ export default function AssignmentDetail() {
   const [sign, setSign] = useState(null)
   const [ack, setAck] = useState({ checked: false, notes: '', discrepancies: '' })
   const [busy, setBusy] = useState(false)
+  const [declining, setDeclining] = useState(false)
+  const [reason, setReason] = useState('')
   if (b.error) return <ErrorState error={b.error} onRetry={b.reload} />
   if (!b.data) return <Skeleton className="h-48" />
   const a = b.data.assignments.find((x) => x.id === id)
@@ -32,6 +34,15 @@ export default function AssignmentDetail() {
     ...(a.route?.dest_lat != null ? [{ lat: a.route.dest_lat, lng: a.route.dest_lng, label: a.route.destination_name, tone: 'red', text: 'B' }] : []),
   ]
   const canAck = ['planned', 'confirmed'].includes(a.status)
+
+  async function respond(accept) {
+    setBusy(true)
+    try {
+      const r = await perform('respond_assignment', { p_assignment: id, p_accept: accept, p_reason: accept ? null : reason.trim() }, { label: `${accept ? 'Accept' : 'Decline'} run ${a.reference}` })
+      toast[r.queued ? 'warning' : 'success'](r.queued ? 'Saved on this device — will sync when online.' : accept ? 'Run accepted' : 'Run declined — dispatch has been told')
+      setDeclining(false); setReason(''); b.reload()
+    } catch (e) { toast.error(e) } finally { setBusy(false) }
+  }
 
   async function acknowledge() {
     setBusy(true)
@@ -50,14 +61,45 @@ export default function AssignmentDetail() {
       {a.instructions && <Alert className="mb-4" title="Instructions from dispatch">{a.instructions}</Alert>}
       <Card className="mb-6"><Row label="Vehicle" value={`${a.vehicle?.registration} · ${a.vehicle?.make} ${a.vehicle?.model}`} /><Row label="Max payload" value={fmtKg(a.vehicle?.max_payload_kg)} /><Row label="Route" value={a.route?.name} /><Row label="Distance" value={a.route?.distance_km ? fmtKm(a.route.distance_km) : null} /></Card>
 
-      {a.trip?.status === 'in_progress' || (a.cargo_acknowledged && a.dispatch_confirmed) ? <Btn to="/driver/journey" variant="primary" size="xl" className="mb-6 w-full">{a.trip?.status === 'in_progress' ? 'Continue journey' : 'Go to journey'}</Btn> : null}
+      {canAck && a.driver_response === 'pending' && (
+        <Card className="mb-6 border-2 border-orange-300">
+          <h2 className="font-bold text-navy">New run — will you take it?</h2>
+          <p className="mt-1 text-sm text-slate">Accept to confirm you can do this run. After that you review the cargo, sign the dispatch note and start the journey. If you can’t do it, decline and tell dispatch why so they can reassign it.</p>
+          <div className="mt-3 grid grid-cols-2 gap-3"><Btn size="lg" onClick={() => setDeclining(true)}>Decline</Btn><Btn size="lg" variant="primary" loading={busy} onClick={() => respond(true)}>Accept run</Btn></div>
+        </Card>)}
+      {canAck && a.driver_response === 'declined' && (
+        <Alert className="mb-6" tone="warning" title="You declined this run">
+          “{a.driver_decline_reason}”. Dispatch will reassign or cancel it. Changed your mind? <button type="button" className="font-semibold underline" onClick={() => respond(true)}>Accept it instead</button>
+        </Alert>)}
+      {canAck && a.driver_response === 'accepted' && (() => {
+        const dn = docs.find((d) => d.doc_type === 'dispatch_note')
+        const steps = [
+          ['Accepted the run', true],
+          ['Cargo acknowledged', !!a.cargo_acknowledged],
+          ['Dispatch note signed', !!dn && ['submitted', 'approved', 'signed'].includes(dn.status)],
+          ['Dispatch approved', !!a.dispatch_confirmed],
+        ]
+        const ready = steps.every(([, ok]) => ok)
+        return (
+          <Card className="mb-6">
+            <h2 className="mb-2 font-bold text-navy">Before you leave</h2>
+            <ul className="space-y-1 text-sm">{steps.map(([t, ok]) => <li key={t} className={ok ? 'text-green-700' : 'text-slate'}>{ok ? '✓' : '○'} {t}</li>)}</ul>
+            {!dn && <p className="mt-2 text-sm text-slate">Waiting for dispatch to issue your dispatch note.</p>}
+            <Btn to={ready ? '/driver/journey' : undefined} variant="primary" size="xl" className="mt-3 w-full" disabled={!ready}>Start run</Btn>
+            {!ready && <p className="mt-2 text-xs text-slate">Start run unlocks when every step above is done.</p>}
+          </Card>)
+      })()}
+
+      {a.trip?.status === 'in_progress' ? <Btn to="/driver/journey" variant="primary" size="xl" className="mb-6 w-full">Continue journey</Btn> : null}
 
       <Section title="Documents">
         {docs.length === 0 ? <p className="text-sm text-slate">Dispatch hasn’t issued documents yet.</p> : <ul className="space-y-2">{docs.map((d) => (
           <li key={d.id} className="rounded-sm border border-line bg-white p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-navy">{DOC_TYPES[d.doc_type]} <span className="font-mono text-xs text-slate">{d.reference}</span></span><StatusBadge status={docStatusKey(d)} map={DOC_STATUS_VIEW} /></div>
             {d.review_note && <p className="mt-1 text-sm text-red-800">Note from dispatch: {d.review_note}</p>}
-            {d.requires_driver_signature && d.status === 'issued' && (d.doc_type === 'delivery_note' && !a.shipments.find((x) => x.id === d.shipment_id)?.delivery?.submitted_at
+            {d.requires_driver_signature && d.status === 'issued' && (d.doc_type === 'dispatch_note' && a.driver_response !== 'accepted'
+              ? <p className="mt-2 text-sm text-slate">Accept the run first, then you can sign this.</p>
+              : d.doc_type === 'delivery_note' && !a.shipments.find((x) => x.id === d.shipment_id)?.delivery?.submitted_at
               ? <p className="mt-2 text-sm text-slate">You sign this after you deliver. Record the delivery on the Journey screen when you arrive, then come back here to sign.</p>
               : <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setSign(d)}>Review & sign</Btn>)}
             {d.status === 'issued' && !d.requires_driver_signature && <p className="mt-1 text-sm text-slate">{d.doc_type === 'cargo_manifest' ? 'This is the cargo list. You confirm it with “Cargo acknowledgement” further down — no signature needed.' : 'For your information — no signature needed.'}</p>}
@@ -92,6 +134,13 @@ export default function AssignmentDetail() {
 
       {markers.length > 0 && <Section title="Route"><MapView markers={markers} line={a.route?.geometry} height={260} ariaLabel="Planned route" />
         {stops.length > 0 && <ol className="mt-3 space-y-1 text-sm">{stops.map((s, i) => <li key={s.id}><strong>{i + 1}.</strong> {s.name}{s.instructions && <span className="text-slate"> — {s.instructions}</span>}</li>)}</ol>}</Section>}
+
+      {declining && (
+        <Modal open onClose={() => setDeclining(false)} title={`Decline ${a.reference}`} size="sm"
+          footer={<><Btn onClick={() => setDeclining(false)}>Back</Btn><Btn variant="primary" loading={busy} disabled={reason.trim().length < 3} onClick={() => respond(false)}>Decline run</Btn></>}>
+          <Field as="textarea" label="Why can’t you take it?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. vehicle fault, off duty, too far" />
+          <p className="mt-2 text-xs text-slate">Dispatch is notified straight away and will reassign or cancel the run.</p>
+        </Modal>)}
 
       {sign && <SignDocument doc={sign} onClose={() => setSign(null)} onDone={b.reload} />}
     </>

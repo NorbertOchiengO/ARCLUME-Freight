@@ -63,3 +63,11 @@ Written, **not approved yet**. No code or migrations changed. Official Kenyan li
 - **Fix (frontend only, no migration):** every embed in `src/services/**` now names its foreign key, e.g. `drivers!assignments_driver_id_fkey(...)`. Rule for future phases: any new embed between two org-scoped tables must name the FK. Audit log names are looked up in a second query because `audit_logs.actor_id` never had a foreign key.
 - **Why the Phase 1/2 tests missed it:** they call RPCs and SQL directly; none go through PostgREST embeds.
 - **Checked in sandbox:** each hinted constraint name exists in the migrated schema; bundle compiles; `npm test` 29/29. **Not run:** the app against a live Supabase project.
+
+### Post-Phase-2 change — driver accepts or declines a run (requested 2026-12-22/23)
+- **Flow now:** dispatcher plans the run → driver **accepts or declines** → dispatcher issues the dispatch note → driver signs → dispatch approves → driver taps **Start run**.
+- **Migration `…0020_driver_response.sql`:** `assignments.driver_response` (`pending`/`accepted`/`declined`), `driver_responded_at`, `driver_decline_reason`; RPC `respond_assignment` (driver only, own run, before dispatch confirmation, decline needs a reason, audited, notifies dispatch); a trigger resets the response to `pending` when the driver changes; `driver_sign_document` refuses a dispatch note until the run is accepted; `driver_bundle` returns the response; `dispatch_checks` gains `driver_accepted`. Existing runs that were confirmed/active/completed, or whose dispatch note was already signed, are backfilled as accepted.
+- **A declined run is not cancelled automatically:** it stays planned and dispatch must reassign or cancel it.
+- **UI:** driver run page has Accept / Decline (reason required), a "Before you leave" checklist and a **Start run** button that unlocks when every step is done; the Runs list shows pending/declined; the dispatcher drawer and table show the response.
+- **Sandbox-run:** `supabase/tests/run.sh` → workflows 150/150 (11 new assertions), isolation 188/188, regions 93/93; esbuild bundle OK; `npm test` 29/29. **Not run:** the app against a live Supabase project; `npm run build`.
+- **Rollback notes** are at the top of the migration. Back up before `supabase db push`.

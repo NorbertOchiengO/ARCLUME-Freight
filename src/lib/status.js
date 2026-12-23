@@ -41,6 +41,9 @@ export const ASSIGNMENT_STATUS = {
   planned: { label: 'Planned', tone: 'blue' }, confirmed: { label: 'Confirmed', tone: 'indigo' }, active: { label: 'Under way', tone: 'orange' },
   completed: { label: 'Completed', tone: 'green' }, cancelled: { label: 'Cancelled', tone: 'slate' },
 }
+export const DRIVER_RESPONSE = {
+  pending: { label: 'Awaiting driver', tone: 'amber' }, accepted: { label: 'Driver accepted', tone: 'green' }, declined: { label: 'Driver declined', tone: 'red' },
+}
 export const VEHICLE_STATUS = {
   available: { label: 'Available', tone: 'green' }, in_use: { label: 'In use', tone: 'orange' }, maintenance: { label: 'Maintenance', tone: 'amber' },
   unavailable: { label: 'Unavailable', tone: 'red' },
