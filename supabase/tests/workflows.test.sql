@@ -335,6 +335,35 @@ select t.ok('finance sees finance dashboard, outstanding computed', (public.admi
 select t.login('dispatch@arclume.test');
 select t.ok('dispatcher dashboard hides finance block', (public.admin_dashboard((select id from public.organizations where code = 'ARF')) -> 'finance') = 'null'::jsonb or (public.admin_dashboard((select id from public.organizations where code = 'ARF')) -> 'finance') is null);
 
+
+-- ===== The driver's paperwork, exactly as the driver app reads it (driver_bundle) =====
+select t.root();
+create temp table _s as select * from public.shipments where id = 'a0000000-0000-4000-8000-000000000003';
+update _s set id = 'a0000000-0000-4000-8000-000000000009', reference = 'ARF-SHP-TEST-0009', status = 'pending', assignment_id = null, actual_departure = null, actual_arrival = null, quote_request_id = null;
+insert into public.shipments select * from _s;
+create temp table _c as select * from public.cargo_items where shipment_id = 'a0000000-0000-4000-8000-000000000003' limit 1;
+update _c set id = gen_random_uuid(), shipment_id = 'a0000000-0000-4000-8000-000000000009';
+insert into public.cargo_items select * from _c;
+select t.login('dispatch@arclume.test');
+select public.create_assignment('d0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000004', date_trunc('day', now()) + interval '6 days 8 hours', date_trunc('day', now()) + interval '6 days 17 hours', array['a0000000-0000-4000-8000-000000000009']::uuid[], null, 'Paperwork test', true) as pasg \gset
+select t.login('john.mwangi@arclume.test');
+select t.ok('PAPERWORK: before accepting there is no dispatch note to sign', (select count(*) = 0 from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(doc_type text, assignment_id uuid) where d.doc_type = 'dispatch_note' and d.assignment_id = :'pasg'));
+select public.respond_assignment(:'pasg', true, null) as _x \gset
+select t.ok('PAPERWORK: accepting the run also issues a cargo manifest that needs the driver''s signature', (select d.requires_driver_signature and d.status = 'issued' from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(doc_type text, assignment_id uuid, requires_driver_signature boolean, status text) where d.doc_type = 'cargo_manifest' and d.assignment_id = :'pasg'));
+select t.ok('PAPERWORK: accepting the run puts a dispatch note in the driver''s documents, ready to sign', (select d.requires_driver_signature and d.status = 'issued' from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(id uuid, doc_type text, assignment_id uuid, requires_driver_signature boolean, status text) where d.doc_type = 'dispatch_note' and d.assignment_id = :'pasg'));
+select (select d.id from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(id uuid, doc_type text, assignment_id uuid) where d.doc_type = 'dispatch_note' and d.assignment_id = :'pasg') as pdsp,
+       (select d.id from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(id uuid, doc_type text, assignment_id uuid) where d.doc_type = 'cargo_manifest' and d.assignment_id = :'pasg') as pman \gset
+select t.ok('PAPERWORK: asking again returns the same dispatch note', public.ensure_dispatch_note(:'pasg') = :'pdsp'::uuid);
+select t.fails('PAPERWORK: another driver cannot ask for it', format($$select 1 from (select t.login('amina.okoye@arclume.test')) x, lateral (select public.ensure_dispatch_note(%L)) y$$, :'pasg'));
+select t.login('john.mwangi@arclume.test');
+select t.ok('PAPERWORK: the driver app says cargo is not yet acknowledged', (select not coalesce((a.cargo_acknowledged)::boolean, false) from jsonb_to_recordset(public.driver_bundle() -> 'assignments') as a(id uuid, cargo_acknowledged boolean) where a.id = :'pasg'));
+select public.driver_sign_document(:'pman', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig-man.png', 53.48, -2.24, gen_random_uuid()) is not null as _m \gset
+select t.ok('PAPERWORK: signing the cargo manifest marks it signed and acknowledges the cargo', (select d.status = 'signed' and a.cargo_acknowledged from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(id uuid, status text) join jsonb_to_recordset(public.driver_bundle() -> 'assignments') as a(id uuid, cargo_acknowledged boolean) on a.id = :'pasg' where d.id = :'pman'));
+select public.driver_sign_document(:'pdsp', 'John Mwangi', app.my_driver_org() || '/' || auth.uid() || '/sig-dsp.png', 53.48, -2.24, gen_random_uuid()) is not null as _d \gset
+select t.ok('PAPERWORK: signing the dispatch note submits it to dispatch', (select d.status = 'submitted' from jsonb_to_recordset(public.driver_bundle() -> 'documents') as d(id uuid, status text) where d.id = :'pdsp'));
+select t.login('dispatch@arclume.test');
+select t.fails('PAPERWORK: dispatch cannot issue a second dispatch note', format($$select public.create_dispatch_note(%L)$$, :'pasg'));
+select t.ok('PAPERWORK: dispatch sees the driver signature on the note', (select dn.driver_signed_at is not null from public.dispatch_notes dn where dn.assignment_id = :'pasg') and (select count(*) = 1 from public.document_signatures where document_id = :'pdsp'));
 select t.root();
 \echo ''
 \echo '=============== SUMMARY ==============='

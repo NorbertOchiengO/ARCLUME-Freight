@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Navigation, PenLine } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
@@ -23,6 +23,16 @@ export default function AssignmentDetail() {
   const [busy, setBusy] = useState(false)
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
+  const asked = useRef(new Set())
+  // Once the run is accepted the dispatch note must exist. Normally accepting issues it; this covers runs accepted earlier.
+  useEffect(() => {
+    const run = b.data?.assignments.find((x) => x.id === id)
+    if (!run || run.driver_response !== 'accepted' || !['planned', 'confirmed'].includes(run.status)) return
+    const has = b.data.documents.some((d) => d.assignment_id === id && d.doc_type === 'dispatch_note' && d.status !== 'void')
+    if (has || asked.current.has(id) || !navigator.onLine) return
+    asked.current.add(id)
+    perform('ensure_dispatch_note', { p_assignment: id }, { label: 'Get dispatch note' }).then(() => b.reload()).catch(() => asked.current.delete(id))
+  }, [b.data, id])
   if (b.error) return <ErrorState error={b.error} onRetry={b.reload} />
   if (!b.data) return <Skeleton className="h-48" />
   const a = b.data.assignments.find((x) => x.id === id)
@@ -76,7 +86,7 @@ export default function AssignmentDetail() {
         const dn = docs.find((d) => d.doc_type === 'dispatch_note')
         const steps = [
           ['Accepted the run', true],
-          ['Cargo acknowledged', !!a.cargo_acknowledged],
+          ['Cargo manifest signed', !!a.cargo_acknowledged],
           ['Dispatch note signed', !!dn && ['submitted', 'approved', 'signed'].includes(dn.status)],
           ['Dispatch approved', !!a.dispatch_confirmed],
         ]
@@ -85,7 +95,7 @@ export default function AssignmentDetail() {
           <Card className="mb-6">
             <h2 className="mb-2 font-bold text-navy">Before you leave</h2>
             <ul className="space-y-1 text-sm">{steps.map(([t, ok]) => <li key={t} className={ok ? 'text-green-700' : 'text-slate'}>{ok ? '✓' : '○'} {t}</li>)}</ul>
-            {!dn && <p className="mt-2 text-sm text-slate">Waiting for dispatch to issue your dispatch note.</p>}
+            {!dn && <p className="mt-2 text-sm text-slate">Getting your dispatch note… <button type="button" className="font-semibold underline" onClick={() => { asked.current.delete(id); perform('ensure_dispatch_note', { p_assignment: id }, { label: 'Get dispatch note' }).then(() => b.reload()).catch((e) => toast.error(e)) }}>Tap to retry</button></p>}
             <Btn to={ready ? '/driver/journey' : undefined} variant="primary" size="xl" className="mt-3 w-full" disabled={!ready}>Start run</Btn>
             {!ready && <p className="mt-2 text-xs text-slate">Start run unlocks when every step above is done.</p>}
           </Card>)
@@ -101,8 +111,9 @@ export default function AssignmentDetail() {
             {(() => { const g = signGate(d, a); return g.can
               ? <Btn size="lg" variant="primary" icon={PenLine} className="mt-3 w-full" onClick={() => setViewId(d.id)}>Review & sign</Btn>
               : g.hint ? <p className="mt-2 text-sm text-slate">{g.hint}</p> : <button type="button" onClick={() => setViewId(d.id)} className="mt-1 text-sm font-medium text-navy-2 underline">View document</button> })()}
-            {d.status === 'issued' && !d.requires_driver_signature && <p className="mt-1 text-sm text-slate">{d.doc_type === 'cargo_manifest' ? 'This is the cargo list. You confirm it with “Cargo acknowledgement” further down — no signature needed.' : 'For your information — no signature needed.'}</p>}
-            {['signed', 'submitted'].includes(d.status) && <p className="mt-1 text-sm text-slate">Signed — waiting for dispatch approval.</p>}
+            {d.status === 'issued' && !d.requires_driver_signature && <p className="mt-1 text-sm text-slate">For your information — no signature needed.</p>}
+            {d.status === 'signed' && <p className="mt-1 text-sm text-green-700">✓ Signed by you.</p>}
+            {d.status === 'submitted' && <p className="mt-1 text-sm text-slate">Signed — waiting for dispatch approval.</p>}
           </li>))}</ul>}
       </Section>
 
@@ -123,8 +134,8 @@ export default function AssignmentDetail() {
         <Section title="Cargo acknowledgement">
           {a.cargo_acknowledged ? <Alert tone="success">You acknowledged the current cargo list. If dispatch changes it, you’ll be asked again.</Alert> : (
             <Card className="space-y-3">
-              <p className="text-sm text-slate">Check the cargo and seals against the list above before loading is complete.</p>
-              <Checkbox checked={ack.checked} onChange={(e) => setAck({ ...ack, checked: e.target.checked })} label="I have checked the cargo and it matches the list" />
+              <p className="text-sm text-slate">Signing the cargo manifest above already confirms the cargo. Use this form only to report a problem with the cargo or to add notes.</p>
+              <Checkbox checked={ack.checked} onChange={(e) => setAck({ ...ack, checked: e.target.checked })} label="I have checked the cargo against the list" />
               <Field as="textarea" label="Discrepancies (if any)" value={ack.discrepancies} onChange={(e) => setAck({ ...ack, discrepancies: e.target.value })} />
               <Field as="textarea" label="Notes" value={ack.notes} onChange={(e) => setAck({ ...ack, notes: e.target.value })} />
               <Btn size="lg" variant="primary" className="w-full" loading={busy} disabled={!ack.checked} onClick={acknowledge}>Acknowledge cargo</Btn>

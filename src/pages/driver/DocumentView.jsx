@@ -87,6 +87,8 @@ export default function DocumentView({ doc, run, gate, onClose, onChanged }) {
     try { window.open(await documentPdfUrl(doc.id, doc.current_version), '_blank', 'noopener') } catch (e) { toast.error(e) } finally { setPdfBusy(false) }
   }
 
+  // Signing replaces the viewer (two stacked dialogs fight over focus and the signature pad); Cancel returns to the document.
+  if (signing) return <SignDocument doc={doc} onClose={() => setSigning(false)} onDone={(r) => { onChanged(r); sigs.reload?.() }} />
   return (
     <>
       <Modal open onClose={onClose} size="lg" title={`${DOC_TYPES[doc.doc_type] || doc.title} · ${doc.reference}`}
@@ -109,7 +111,6 @@ export default function DocumentView({ doc, run, gate, onClose, onChanged }) {
           {older.length > 0 && <p className="py-2 text-xs text-slate">{older.length} signature{older.length === 1 ? '' : 's'} on an earlier version are kept on record but don’t count for this one.</p>}
         </Block>
       </Modal>
-      {signing && <SignDocument doc={doc} onClose={() => setSigning(false)} onDone={(r) => { onChanged(r); sigs.reload?.() }} />}
     </>
   )
 }
