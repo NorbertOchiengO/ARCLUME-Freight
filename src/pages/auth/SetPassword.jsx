@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext.jsx'
-import { homeForRole, setPassword } from '../../services/auth/authService.js'
+import { homeForRole, setPassword, signOut } from '../../services/auth/authService.js'
 import { Alert, Spinner } from '../../components/app/primitives.jsx'
 import Btn from '../../components/app/Btn.jsx'
 import Field from '../../components/app/Field.jsx'
@@ -27,7 +27,11 @@ export default function SetPassword({ mode = 'reset' }) {
 
   async function submit(e) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { await setPassword(pw); await refreshProfile(); nav(first ? homeForRole(profile?.role) : '/login', { replace: true }) } catch (x) { setErr(x.message) } finally { setBusy(false) }
+    try {
+      await setPassword(pw)
+      if (first) { await refreshProfile(); nav(homeForRole(profile?.role), { replace: true }) }
+      else { await signOut(); nav('/login', { replace: true, state: { notice: invite ? 'Your account is active. Sign in with your new password.' : 'Password updated. Sign in with your new password.' } }) }
+    } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
 
   if (loading || (!session && !waited)) return <AuthShell title="One moment…"><div className="grid place-items-center py-6"><Spinner className="h-7 w-7" /></div></AuthShell>

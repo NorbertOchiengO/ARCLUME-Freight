@@ -21,7 +21,10 @@ Deno.serve(async (req) => {
     const email = String(body.email ?? '').trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Enter a valid email address')
     const admin = adminClient()
-    const redirectTo = `${Deno.env.get('SITE_URL') ?? ''}/accept-invite`
+    // SITE_URL is the secret to set (your Vercel production URL, no trailing slash). If it is missing, fall back to the Origin of the page that sent
+    // the request so the link still lands on this app instead of the Auth project's default Site URL.
+    const site = (Deno.env.get('SITE_URL') || req.headers.get('origin') || '').replace(/\/+$/, '')
+    const redirectTo = `${site}/accept-invite`
 
     // ---- resend ---------------------------------------------------------------------------------------------------------
     if (body.resend) {
@@ -31,7 +34,7 @@ Deno.serve(async (req) => {
       if (ctx.role !== 'super_admin' && inv.role === 'operations_manager') throw new HttpError(403, 'Only a platform admin can resend that invitation')
       // The auth user already exists (created on first invite). Send a fresh link through the standard recovery flow; the link lands on
       // /reset-password. UNVERIFIED: confirm on a real project that recovery mail is delivered to a user who has not yet accepted the invite.
-      const { error } = await admin.auth.resetPasswordForEmail(email, { redirectTo: `${Deno.env.get('SITE_URL') ?? ''}/reset-password` })
+      const { error } = await admin.auth.resetPasswordForEmail(email, { redirectTo: `${site}/reset-password` })
       if (error) throw new HttpError(400, error.message)
       return json(req, { ok: true, resent: true })
     }

@@ -92,3 +92,10 @@ Written, **not approved yet**. No code or migrations changed. Official Kenyan li
 - `render-document-pdf` uses it; signatures are embedded as images; a POD shows the signatures of its source delivery note; dates use the organisation's region locale and time zone.
 - No migration. Redeploy: `supabase functions deploy render-document-pdf`. Existing PDFs of unsigned versions are cached (`pdf_path`) and keep the old look until a new version is issued; signed versions re-render.
 - Verified in sandbox only: layouts rendered from real DB documents with pdf-lib in Node; the Edge Function itself was parse-checked, not run (no Deno).
+
+## Post-Phase-2: invite / reset redirect
+- `invite-user`: redirect target is `SITE_URL` secret, else the request's `Origin`, so links no longer fall back to the Auth project's default Site URL.
+- `SetPassword` (invite + reset): after saving, the temporary link session is signed out and the user lands on `/login` with a "Sign in with your new password" notice. `Login` shows `state.notice`.
+- Redeploy: `supabase functions deploy invite-user`. No migration.
+- Dashboard config (not code): Auth -> URL Configuration -> Site URL = your production URL; Redirect URLs must include `<url>/accept-invite` and `<url>/reset-password`.
+- Sandbox: both files parse (esbuild); not run in a browser; Edge Function not run.

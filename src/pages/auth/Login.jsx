@@ -29,6 +29,7 @@ export default function Login() {
   return (
     <AuthShell title="Sign in" subtitle="Staff and drivers. Accounts are created by invitation only." footer={<Link to="/" className="underline">← Back to website</Link>}>
       {!configured && <Alert tone="warning" className="mb-4" title="Backend not configured">Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (see .env.example) and restart.</Alert>}
+      {loc.state?.notice && !err && <Alert tone="success" className="mb-4">{loc.state.notice}</Alert>}
       {(err || authError) && <Alert tone="error" className="mb-4">{err || authError}</Alert>}
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
