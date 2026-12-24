@@ -22,7 +22,7 @@ build_db() {
 }
 
 ok=1
-for f in workflows isolation regions; do
+for f in workflows isolation regions integrations; do
   build_db >/tmp/lms_build_$f.log 2>&1 || { echo "BUILD FAILED for $f (see /tmp/lms_build_$f.log)"; tail -5 /tmp/lms_build_$f.log; exit 1; }
   if grep -q "ERROR:" /tmp/lms_build_$f.log; then echo "MIGRATION/SEED ERROR for $f:"; grep -B2 -A4 "ERROR:" /tmp/lms_build_$f.log | head -20; exit 1; fi
   out=$(psql -q -d "$DB" -f supabase/tests/$f.test.sql 2>&1)

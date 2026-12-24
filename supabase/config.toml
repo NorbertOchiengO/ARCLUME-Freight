@@ -17,3 +17,20 @@ verify_jwt = true
 verify_jwt = true
 [functions.route-plan]
 verify_jwt = true
+
+[functions.integration-status]
+verify_jwt = true
+[functions.fmcsa-lookup]
+verify_jwt = true
+[functions.qbo-connect]
+verify_jwt = true
+[functions.qbo-sync]
+verify_jwt = true
+# The next three are called by Intuit's redirect, Intuit's webhook and a scheduler, none of which carries a user JWT.
+# Each authenticates itself: signed one-time `state`, HMAC signature, and CRON_SECRET respectively.
+[functions.qbo-callback]
+verify_jwt = false
+[functions.qbo-webhook]
+verify_jwt = false
+[functions.integration-sync]
+verify_jwt = false

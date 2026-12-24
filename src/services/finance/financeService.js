@@ -53,3 +53,15 @@ export const listExpenses = ({ status, vehicleId, driverId, from: f, to } = {}) 
 export const reviewExpense = (id, status, note) => rpc('review_expense', { p_id: id, p_status: status, p_note: note || null })
 export const createStaffExpense = (e) => unwrap(fromOrg('expenses').insert(clean({ vehicle_id: e.vehicle_id, driver_id: e.driver_id, shipment_id: e.shipment_id, category: e.category, amount: Number(e.amount),
   description: e.description, expense_date: e.expense_date, litres: e.litres === '' ? null : e.litres, odometer_km: e.odometer_km === '' ? null : e.odometer_km, status: 'submitted' })).select().single())
+
+/** Everything the accounting CSV needs, for issued-or-later invoices (drafts and pending approvals are not accounting records yet). */
+export async function accountingExportData({ from: f, to } = {}) {
+  let q = fromOrg('invoices').select('*, customer:customers!invoices_customer_id_fkey(name, customer_code), items:invoice_items!invoice_items_invoice_id_fkey(description, quantity, unit_price, line_total, tax_code, tax_rate, sort_order)').in('status', ['issued', 'partially_paid', 'paid', 'void']).order('issue_date')
+  if (f) q = q.gte('issue_date', f)
+  if (to) q = q.lte('issue_date', to)
+  const invoices = (await unwrap(q.limit(5000))).map((i) => ({ ...i, items: [...(i.items || [])].sort((a, b) => a.sort_order - b.sort_order) }))
+  let p = fromOrg('payments').select('*, invoice:invoices!payments_invoice_id_fkey(reference, customer:customers!invoices_customer_id_fkey(name))').order('paid_on')
+  if (f) p = p.gte('paid_on', f)
+  if (to) p = p.lte('paid_on', to)
+  return { invoices, payments: await unwrap(p.limit(5000)) }
+}

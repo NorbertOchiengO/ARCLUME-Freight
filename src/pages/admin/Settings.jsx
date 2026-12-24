@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useToast } from '../../contexts/ToastContext.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useQuery } from '../../hooks/useQuery.js'
 import { useAction } from '../../hooks/useAction.js'
@@ -9,6 +11,7 @@ import { ROLE_LABELS } from '../../lib/status.js'
 import { listRegions } from '../../services/regions/regionService.js'
 import { useRegion } from '../../hooks/useRegion.js'
 import RegionsAdmin from './RegionsAdmin.jsx'
+import Integrations from './Integrations.jsx'
 import { Alert, Badge, Btn, Card, CardHeader, DataTable, EmptyState, Field, FormGrid, Modal, PageHeader, Tabs } from '../../components/app/index.js'
 
 const STAFF = ['operations_manager', 'dispatcher', 'finance_officer']
@@ -136,13 +139,20 @@ export default function Settings() {
   const { can, role, isPlatformAdmin } = useAuth()
   const admin = role === 'operations_manager' || isPlatformAdmin
   const platform = isPlatformAdmin
-  const tabs = [{ value: 'profile', label: 'My profile' }, ...(admin ? [{ value: 'users', label: 'Users & invitations' }, { value: 'company', label: 'Company & operations' }] : []), ...(platform ? [{ value: 'orgs', label: 'Organisations' }, { value: 'regions', label: 'Regions' }] : []), ...(can('audit.view') ? [{ value: 'audit', label: 'Audit log' }] : [])]
-  const [tab, setTab] = useState('profile')
+  const tabs = [{ value: 'profile', label: 'My profile' }, ...(admin ? [{ value: 'users', label: 'Users & invitations' }, { value: 'company', label: 'Company & operations' }] : []), ...(can('integrations.manage') ? [{ value: 'integrations', label: 'Integrations' }] : []), ...(platform ? [{ value: 'orgs', label: 'Organisations' }, { value: 'regions', label: 'Regions' }] : []), ...(can('audit.view') ? [{ value: 'audit', label: 'Audit log' }] : [])]
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get('tab') || 'profile')
+  const toast = useToast()
+  useEffect(() => {
+    const q = params.get('qbo')
+    if (q === 'connected') toast.success('QuickBooks connected')
+    else if (q === 'error') toast.error(new Error(params.get('reason') === 'declined' ? 'QuickBooks access was not granted' : 'Could not connect QuickBooks. Try again, or ask your administrator to check the server setup.'))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHeader title="Settings" />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={tabs} />
-      {tab === 'profile' && <Profile />}{tab === 'users' && admin && <Users />}{tab === 'company' && admin && <Company />}{tab === 'orgs' && platform && <Organisations />}{tab === 'regions' && platform && <RegionsAdmin />}{tab === 'audit' && <Audit />}
+      {tab === 'profile' && <Profile />}{tab === 'users' && admin && <Users />}{tab === 'company' && admin && <Company />}{tab === 'integrations' && can('integrations.manage') && <Integrations />}{tab === 'orgs' && platform && <Organisations />}{tab === 'regions' && platform && <RegionsAdmin />}{tab === 'audit' && <Audit />}
     </>
   )
 }

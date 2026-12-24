@@ -22,7 +22,7 @@ const AuthCtx = createContext(null)
 // Frontend permission map — a UX convenience only. The database (RLS + RPC checks) is the real enforcement.
 export const PERMISSIONS = {
   super_admin: ['*'],
-  operations_manager: ['drivers.manage', 'vehicles.manage', 'shipments.manage', 'dispatch.manage', 'routes.manage', 'tracking.view', 'attendance.manage', 'documents.manage', 'finance.view', 'expenses.review', 'reports.view', 'incidents.manage', 'audit.view', 'settings.view'],
+  operations_manager: ['drivers.manage', 'vehicles.manage', 'shipments.manage', 'dispatch.manage', 'routes.manage', 'tracking.view', 'attendance.manage', 'documents.manage', 'finance.view', 'expenses.review', 'reports.view', 'incidents.manage', 'audit.view', 'settings.view', 'integrations.manage'],
   dispatcher: ['drivers.view', 'vehicles.view', 'shipments.manage', 'dispatch.manage', 'routes.manage', 'tracking.view', 'attendance.manage', 'documents.manage', 'reports.view', 'incidents.manage'],
   finance_officer: ['drivers.view', 'vehicles.view', 'shipments.view', 'finance.manage', 'finance.view', 'expenses.review', 'documents.view', 'reports.view', 'settings.view'],
   driver: [],

@@ -41,3 +41,28 @@ Set `SITE_URL` (secret) and add `/accept-invite` and `/reset-password` to the Au
 
 ## Regions (Phase 2)
 `render-document-pdf` / `_shared/invoice-pdf.ts` read locale, currency symbol, tax label and eTIMS data from the issued document snapshot (`content.region`, written by the database at issue time), not from constants. Invoices issued before Phase 2 have no `region` block: they render with the ISO currency code and a generic "Tax" label. `invite-user` additionally accepts `licence_endorsements`, `licence_restrictions` and `medical_certificate_expiry` in the driver object. No new secrets or environment variables.
+
+## Integrations (Phase 3)
+
+Settings → Integrations shows, per provider, whether the **platform secret** is missing. Set these once per deployment (never in `src/`, never in `VITE_*`):
+
+| Secret | Used by | How to get it |
+|---|---|---|
+| `INTEGRATION_ENC_KEY` | encrypts per-organisation tokens | `openssl rand -base64 32` (keep a copy: losing it means every organisation must reconnect) |
+| `FMCSA_WEBKEY` | `fmcsa-lookup` | register for a QCMobile webKey at mobile.fmcsa.dot.gov/QCDevsite |
+| `FMCSA_CACHE_HOURS` | optional, default 24 | |
+| `ROUTING_PROVIDER=here` + `HERE_API_KEY` | `route-plan` | HERE developer portal (free tier is limited; check current pricing) |
+| `ROUTING_PROVIDER=valhalla\|osrm\|graphhopper` + `ROUTING_BASE_URL` (+ `ROUTING_API_KEY`) | `route-plan` | self-hosted; there is no default endpoint |
+| `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_ENVIRONMENT` (`sandbox`\|`production`, default sandbox), `QBO_WEBHOOK_VERIFIER` | `qbo-*` | Intuit developer app. Register the redirect URI `https://<project-ref>.supabase.co/functions/v1/qbo-callback` and the webhook URL `.../functions/v1/qbo-webhook` |
+| `SITE_URL` | the QuickBooks return address check | your production URL |
+| `CRON_SECRET` | `integration-sync` | any long random string |
+
+```
+supabase secrets set INTEGRATION_ENC_KEY=... FMCSA_WEBKEY=... ROUTING_PROVIDER=here HERE_API_KEY=... QBO_CLIENT_ID=... QBO_CLIENT_SECRET=... QBO_ENVIRONMENT=sandbox QBO_WEBHOOK_VERIFIER=... SITE_URL=https://your-app.vercel.app CRON_SECRET=...
+supabase functions deploy integration-status fmcsa-lookup route-plan qbo-connect qbo-callback qbo-sync qbo-webhook integration-sync
+```
+`qbo-callback`, `qbo-webhook` and `integration-sync` have `verify_jwt = false` in `config.toml` on purpose (Intuit and a scheduler carry no user JWT); each authenticates itself (single-use state, HMAC signature, `CRON_SECRET`).
+
+**Scheduling** (optional): call `POST <functions-url>/integration-sync` with header `x-cron-secret: <CRON_SECRET>` every 15 minutes from any scheduler (Supabase scheduled functions, pg_cron + pg_net, or an external cron). Without it, "Sync now" in Settings still works.
+
+Provider failures never stop dispatch: they appear on the connection and in its Activity list. Run `npm run test:functions` (Node 22+) for the adapter tests; they use fixtures and never touch the network.

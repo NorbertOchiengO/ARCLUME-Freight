@@ -4,9 +4,10 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useQuery } from '../../hooks/useQuery.js'
 import { useAction } from '../../hooks/useAction.js'
 import { cancelRoute, getRoute, listRoutes, saveRoute } from '../../services/routes/routesService.js'
+import { listVehicles } from '../../services/vehicles/vehiclesService.js'
 import { planRoute } from '../../services/routes/routingProvider.js'
 import { geocodingEnabled, searchPlace } from '../../services/routes/geocoder.js'
-import { fmtDuration, fmtKm, titleCase } from '../../lib/format.js'
+import { fmtDateTime, fmtDuration, fmtKm, titleCase } from '../../lib/format.js'
 import { Alert, Badge, Btn, ConfirmDialog, DataTable, EmptyState, Field, FormGrid, Modal, PageHeader, Spinner } from '../../components/app/index.js'
 import MapView from '../../components/app/MapView.jsx'
 
@@ -21,6 +22,8 @@ function Editor({ routeId, onClose, onSaved }) {
   const [stops, setStops] = useState([])
   const [target, setTarget] = useState('origin')
   const [plan, setPlan] = useState(null)
+  const [vehicleId, setVehicleId] = useState('')
+  const vehicles = useQuery(() => listVehicles({ pageSize: 100 }).then((r) => r.data), [])
   const [planning, setPlanning] = useState(false)
   const [q, setQ] = useState('')
   const [hits, setHits] = useState([])
@@ -56,7 +59,7 @@ function Editor({ routeId, onClose, onSaved }) {
   async function doPlan() {
     setPlanning(true)
     try {
-      const r = await planRoute(points)
+      const r = await planRoute(points, { vehicleId, fromVehiclePosition: !!vehicleId })
       setPlan(r)
       setF((x) => ({ ...x, distance_km: r.distance_km, est_duration_min: r.duration_min, geometry: r.geometry, routing_provider: r.provider }))
     } catch (e) { setPlan({ error: e.message }) } finally { setPlanning(false) }
@@ -95,7 +98,15 @@ function Editor({ routeId, onClose, onSaved }) {
           <div className="rounded-sm border border-line bg-warm p-3 text-sm">
             <p className="font-semibold text-navy">Distance & time</p>
             <p>{f.distance_km ? `${fmtKm(f.distance_km)} · ${fmtDuration(f.est_duration_min)}` : 'Not planned yet'}{f.routing_provider && f.distance_km ? <Badge className="ml-2" tone={f.routing_provider === 'estimate' ? 'amber' : 'green'}>{f.routing_provider === 'estimate' ? 'Estimate only' : f.routing_provider}</Badge> : null}</p>
-            {plan?.note && <p className="mt-1 text-xs text-amber-900">{plan.note}</p>}{plan?.error && <p className="mt-1 text-xs text-red-700">{plan.error}</p>}
+            <Field as="select" label="Plan for vehicle (optional)" value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setPlan(null) }}
+              options={[{ value: '', label: 'No vehicle: generic route' }, ...(vehicles.data || []).map((v) => ({ value: v.id, label: `${v.registration_number}${v.make ? ` · ${v.make}` : ''}` }))]}
+              hint="Truck-aware providers use the vehicle's recorded weight, height and axles." />
+            {plan?.note && <p className="mt-1 text-xs text-amber-900">{plan.note}</p>}
+            {plan?.restrictions_note && <p className="mt-1 text-xs text-amber-900">{plan.restrictions_note}</p>}
+            {plan?.truck_aware && <p className="mt-1 text-xs text-slate">Truck-aware route. Used: {plan.vehicle_params_used.join(', ') || 'no vehicle data'}. {plan.vehicle_params_missing.length ? `Not known: ${plan.vehicle_params_missing.join(', ')} (not sent).` : ''}</p>}
+            {plan?.deadhead && (plan.deadhead.available
+              ? <p className="mt-1 text-xs text-slate">Empty leg to the first stop: {fmtKm(plan.deadhead.distance_km)} · {fmtDuration(plan.deadhead.duration_min)} from the last recorded position ({fmtDateTime(plan.deadhead.position_as_of)}).</p>
+              : <p className="mt-1 text-xs text-slate">Empty leg: {plan.deadhead.reason}</p>)}{plan?.error && <p className="mt-1 text-xs text-red-700">{plan.error}</p>}
             <Btn size="sm" className="mt-2" icon={MapPin} loading={planning} disabled={points.length < 2} onClick={doPlan}>Plan route</Btn>
             {points.length < 2 && <p className="mt-1 text-xs text-slate">Set origin and destination on the map to plan.</p>}
           </div>

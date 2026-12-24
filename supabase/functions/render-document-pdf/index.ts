@@ -7,7 +7,8 @@ import { PDFDocument } from 'npm:pdf-lib@1.17.1'
 import { adminClient, HttpError, requireCaller, userClient } from '../_shared/auth.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { renderInvoice } from '../_shared/invoice-pdf.ts'
-import { Meta, renderOperationalDocument, Sig } from '../_shared/doc-pdf.ts'
+import { renderOperationalDocument } from '../_shared/doc-pdf.ts'
+import type { Meta, Sig } from '../_shared/doc-pdf.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) })

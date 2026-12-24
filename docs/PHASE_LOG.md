@@ -99,3 +99,13 @@ Written, **not approved yet**. No code or migrations changed. Official Kenyan li
 - Redeploy: `supabase functions deploy invite-user`. No migration.
 - Dashboard config (not code): Auth -> URL Configuration -> Site URL = your production URL; Redirect URLs must include `<url>/accept-invite` and `<url>/reset-password`.
 - Sandbox: both files parse (esbuild); not run in a browser; Edge Function not run.
+
+## Phase 3 — integration framework, FMCSA, truck routing, QuickBooks  (2026-12-24)
+Gate: go phase 3. ADR 0003. New migrations 0023–0026 (not yet applied on your side). All checks below were run in the build sandbox only.
+
+- **3a Framework (0023).** `integration_providers`, `integration_connections`, `integration_secrets` (encrypted, no client access), append-only `integration_sync_runs` and `integration_webhook_events`. RPCs `list_integrations`, `connect_platform_integration`, `set_integration_enabled`, `disconnect_integration`, `list_sync_runs`. Edge: `integration-status` (which platform secrets are set, booleans only). Shared: `_shared/integrations/{crypto,http,store,types}.ts`. UI: Settings → Integrations.
+- **3b FMCSA (0024).** `customers.customer_type / identifiers / payment_terms_* / insurance_*`, append-only `authority_snapshots`, `authority_status()` warnings. Edge: `fmcsa-lookup`. UI: customer form and drawer panel (US regions only).
+- **3c Truck routing (0025).** `route-plan` rewritten (org-scoped, vehicle-aware, HERE / Valhalla / OSRM / GraphHopper through `_shared/integrations/routing.ts`), deadhead leg from the last GPS fix, coverage notes. UI: Routes editor "Plan for vehicle".
+- **3d QuickBooks (0026).** `accounting_links`, `integration_oauth_states`, `accounting_overview`, `retry_accounting_link`. Edge: `qbo-connect`, `qbo-callback`, `qbo-sync`, `qbo-webhook`, `integration-sync` (scheduled). UI: QuickBooks panel (mapping, sync, problems) and Finance → CSV export.
+- **Sandbox-run:** DB suites (workflows 166, isolation 200+, regions 93, integrations 76) all passing; `npm run test:functions` 46 passing (crypto, http retry/redaction, FMCSA, routing, QuickBooks mappers and orchestration with fakes); `npm test` and the CSV tests; tsc --strict on every new Edge Function and shared module (with stubs for `Deno` and the `npm:` imports); esbuild parse of every function and page.
+- **Not run:** `npm run build`; any screen in a browser; Deno; any call to FMCSA, HERE, Intuit or Supabase.

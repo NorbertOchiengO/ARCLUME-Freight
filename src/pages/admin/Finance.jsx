@@ -10,6 +10,8 @@ import { listShipments } from '../../services/shipments/shipmentsService.js'
 import { fmtDate, fmtMoney, titleCase, todayISO } from '../../lib/format.js'
 import { useRegion } from '../../hooks/useRegion.js'
 import { INVOICE_STATUS } from '../../lib/status.js'
+import { invoicesCsv, paymentsCsv } from '../../lib/accountingCsv.js'
+import { accountingExportData } from '../../services/finance/financeService.js'
 import { Alert, Badge, Btn, Card, Checkbox, Chips, ConfirmDialog, DataTable, Dl, Drawer, EmptyState, ErrorState, Field, FormGrid, Modal, PageHeader, StatusBadge, Tabs } from '../../components/app/index.js'
 
 const PAGE = 25
@@ -150,6 +152,29 @@ function Rules({ canEdit }) {
   )
 }
 
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  const a = Object.assign(document.createElement('a'), { href: url, download: name }); document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+}
+function ExportCsv() {
+  const { busy, run } = useAction()
+  const [f, setF] = useState(''); const [t, setT] = useState('')
+  const go = () => run(async () => {
+    const d = await accountingExportData({ from: f || undefined, to: t || undefined })
+    const stamp = new Date().toISOString().slice(0, 10)
+    download(`arclume-invoices-${stamp}.csv`, invoicesCsv(d.invoices)); download(`arclume-payments-${stamp}.csv`, paymentsCsv(d.payments))
+    return true
+  }, { success: 'Two CSV files downloaded' })
+  return (
+    <div className="mb-4 flex flex-wrap items-end gap-2 rounded-sm border border-line p-3">
+      <p className="mr-2 text-sm font-semibold text-navy">Export for your accountant</p>
+      <Field type="date" label="From" value={f} onChange={(e) => setF(e.target.value)} /><Field type="date" label="To" value={t} onChange={(e) => setT(e.target.value)} />
+      <Btn size="sm" loading={busy} onClick={go}>Download CSV (invoices and payments)</Btn>
+      <p className="w-full text-xs text-slate">Issued, paid and void invoices (one row per line) and payments, for any accounting package. Drafts are not included.</p>
+    </div>
+  )
+}
+
 export default function Finance() {
   const { can, role } = useAuth()
   const manage = can('finance.manage')
@@ -164,6 +189,7 @@ export default function Finance() {
     <>
       <PageHeader title="Finance" subtitle="Invoices, approvals and payments." actions={manage && <Btn variant="primary" icon={Plus} onClick={() => setCreate(true)}>New invoice</Btn>} />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ value: 'invoices', label: 'Invoices' }, { value: 'rules', label: 'Approval rules' }]} />
+      {tab === 'invoices' && manage && <ExportCsv />}
       {tab === 'rules' ? <Rules canEdit={role === 'super_admin'} /> : (
         <DataTable rows={data?.data} loading={loading} error={error} onRetry={reload} total={data?.count || 0} page={page} pageSize={PAGE} onPage={setPage} onRowClick={(r) => setSel(r.id)} mobileTitle="reference" caption="Invoices"
           empty={<EmptyState title="No invoices" text="Invoices appear here when created or generated after delivery." />}

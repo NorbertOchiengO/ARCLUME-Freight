@@ -16,3 +16,20 @@ export const saveCustomer = (v) => {
 }
 export const customerShipments = (id) => unwrap(fromOrg('shipment_directory').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(100))
 export const customerInvoices = (id) => unwrap(fromOrg('invoices').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(100))
+
+// Operating-authority verification (US organisations). The lookup runs server-side (fmcsa-lookup): the FMCSA key never reaches the browser.
+import { rpc } from '../supabase/helpers.js'
+import { requireSupabase } from '../supabase/client.js'
+import { requireActiveOrg } from '../supabase/activeOrg.js'
+export const authorityStatus = (customerId) => rpc('authority_status', { p_customer: customerId })
+export const listAuthoritySnapshots = (customerId, limit = 10) => rpc('list_authority_snapshots', { p_customer: customerId, p_limit: limit })
+export async function runFmcsaLookup({ customerId, kind, value }) {
+  const { data, error } = await requireSupabase().functions.invoke('fmcsa-lookup', { body: { org_id: requireActiveOrg(), customer_id: customerId, kind, value } })
+  if (error) {
+    // supabase-js hides the JSON body of a non-2xx answer in error.context; read our own message from it.
+    let msg = 'FMCSA lookup failed'
+    try { msg = (await error.context.json()).error || msg } catch { /* keep generic */ }
+    throw new Error(msg)
+  }
+  return data
+}

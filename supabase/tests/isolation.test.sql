@@ -36,7 +36,7 @@ select t.root();
 select t.ok('every public table is either tenant-scoped (org_id) or on the reviewed global list', (
   select count(*) = 0 from pg_tables pt where pt.schemaname = 'public'
      and pt.tablename not in (select tbl from t.tenant_tables)
-     and pt.tablename not in ('profiles', 'licence_categories', 'region_profiles', 'tax_codes', 'licence_classes', 'vehicle_equipment_types', 'compliance_requirements', 'organizations', 'organization_members', 'organization_identifiers',
+     and pt.tablename not in ('profiles', 'licence_categories', 'region_profiles', 'tax_codes', 'licence_classes', 'vehicle_equipment_types', 'compliance_requirements', 'integration_providers', 'organizations', 'organization_members', 'organization_identifiers',
                               'organization_settings', 'platform_settings', 'reference_counters', 'public_request_log')));
 select t.ok('every tenant table has row level security enabled', (
   select count(*) = 0 from t.tenant_tables x join pg_class c on c.oid = ('public.' || x.tbl)::regclass where not c.relrowsecurity));
